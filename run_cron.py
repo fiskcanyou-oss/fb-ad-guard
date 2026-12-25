@@ -186,6 +186,42 @@ def send_telegram(text):
     with request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
+def load_json(path, default):
+    if not path.exists():
+        return default
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def build_approval_markup(approval_id, action):
+    rows = []
+    if action == "建议扩量 +20%":
+        rows.append([
+            {"text": "✅ 确认扩量 +20%", "callback_data": f"APPROVE:{approval_id}:SCALE_20"},
+        ])
+    elif action in {"建议暂停换素材", "建议降预算/排查出价"}:
+        rows.append([
+            {"text": "⏸ 确认暂停", "callback_data": f"APPROVE:{approval_id}:PAUSE"},
+        ])
+    rows.append([
+        {"text": "❌ 驳回/维持", "callback_data": f"REJECT:{approval_id}:NONE"},
+    ])
+    return {"inline_keyboard": rows}
+
+
+def send_telegram_with_markup(text, reply_markup=None):
+    url = f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage"
+    payload = {"chat_id": TG_CHAT_ID, "text": text}
+    if reply_markup is not None:
+        payload["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+    data = parse.urlencode(payload).encode("utf-8")
+    req = request.Request(url, data=data, method="POST")
+    with request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
 
 def format_report(results, mode_label):
     lines = [
@@ -203,13 +239,53 @@ def format_report(results, mode_label):
     return "\n".join(lines)
 
 
+def make_approval_id(account_id, name, action):
+    raw = f"{run_id}|{account_id}|{name}|{action}".encode("utf-8")
+    return "apr_" + hashlib.sha1(raw).hexdigest()[:10]
+
+
+def dispatch_reports(rows, results):
+    pending = load_json(PENDING_FILE, {})
+    summary_msg = format_report(results, MODE)
+    send_telegram_with_markup(summary_msg)
+    print(summary_msg)
+
+    for row, res in zip(rows, results):
+        action = res["action"]
+        if action not in {"建议扩量 +20%", "建议暂停换素材", "建议降预算/排查出价"}:
+            continue
+
+        approval_id = make_approval_id(res["account_id"], res["name"], action)
+        pending[approval_id] = {
+            "approval_id": approval_id,
+            "account_id": res["account_id"],
+            "campaign_id": row.get("campaign_id", ""),
+            "adset_id": row.get("adset_id", ""),
+            "name": res["name"],
+            "action": action,
+            "whitelist": bool(row.get("whitelist", False)),
+            "created_at_wib": run_id,
+            "status": "PENDING",
+        }
+
+        cpl_str = f"${res['cpl']:.2f}" if res["cpl"] is not None else "-"
+        card_text = (
+            f"🧾 待审批工单 ({approval_id})\n"
+            f"账户: {res['account_id']} | 资产: {res['name']}\n"
+            f"花费 ${res['spend']:.2f} | Lead {res['leads']} | CPL {cpl_str}\n"
+            f"建议动作: {action}\n"
+            f"模式: {MODE} | 手动触发 FB Ad Guard Apply Approval 处理"
+        )
+        send_telegram_with_markup(card_text, reply_markup=build_approval_markup(approval_id, action))
+
+    save_json(PENDING_FILE, pending)
+
+
 def main():
     try:
         rows = demo_rows() if USE_DEMO else fetch_meta_rows()
         results = [evaluate_adset(row) for row in rows]
-        msg = format_report(results, MODE)
-        send_telegram(msg)
-        print(msg)
+        dispatch_reports(rows, results)
     except Exception as exc:
         err_msg = (
             "🚨 印尼 FB 广告巡检失败\n"
