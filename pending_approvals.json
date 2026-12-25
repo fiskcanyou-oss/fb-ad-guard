@@ -64,5 +64,27 @@
     "whitelist": false,
     "created_at_wib": "20261226_0013_WIB",
     "status": "PENDING"
+  },
+  "apr_542fc07481": {
+    "approval_id": "apr_542fc07481",
+    "account_id": "act_DEMO_02",
+    "campaign_id": "cmp_demo_01",
+    "adset_id": "adset_demo_01",
+    "name": "ID_Lead_Core_Evergreen",
+    "action": "建议暂停换素材",
+    "whitelist": true,
+    "created_at_wib": "20261226_0028_WIB",
+    "status": "PENDING"
+  },
+  "apr_a428f9345d": {
+    "approval_id": "apr_a428f9345d",
+    "account_id": "act_DEMO_02",
+    "campaign_id": "cmp_demo_02",
+    "adset_id": "adset_demo_02",
+    "name": "ID_Lead_Scale_Test",
+    "action": "建议扩量 +20%",
+    "whitelist": false,
+    "created_at_wib": "20261226_0028_WIB",
+    "status": "PENDING"
   }
 }
