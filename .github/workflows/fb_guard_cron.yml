@@ -1,0 +1,29 @@
+name: FB Ad Guard Cron (WIB)
+
+on:
+  schedule:
+    # WIB (UTC+7) 08:00 / 13:00 / 20:00 -> UTC 01:00 / 06:00 / 13:00
+    - cron: '0 1 * * *'
+    - cron: '0 6 * * *'
+    - cron: '0 13 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  run-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run inspection and notify Telegram
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          MODE: "SHADOW"
+        run: python run_cron.py
