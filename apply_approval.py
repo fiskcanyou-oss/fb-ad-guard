@@ -280,7 +280,7 @@ def main() -> int:
         msg_id = msg.get("message_id")
         orig_text = msg.get("text") or ""
 
-     if not entry:
+        if not entry:
         print(
             f"[WARN] NOT_FOUND raw_data={raw_data!r} approval_id={approval_id!r} "
             f"keys_tail={list(pending.keys())[-5:]}",
