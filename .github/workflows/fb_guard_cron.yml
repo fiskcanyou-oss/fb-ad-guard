@@ -25,5 +25,7 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          FB_AD_ACCOUNT_ID: ${{ secrets.FB_AD_ACCOUNT_ID }}
+          WHITELIST_CAMPAIGNS: ${{ secrets.WHITELIST_CAMPAIGNS }}
           MODE: "SHADOW"
         run: python run_cron.py
