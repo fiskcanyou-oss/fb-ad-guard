@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -21,6 +22,8 @@ WHITELIST_CAMPAIGNS = {
     if x.strip()
 }
 GRAPH_API_VERSION = os.environ.get("GRAPH_API_VERSION", "v27.0").strip()
+
+APR_RE = re.compile(r"(apr_[0-9A-Za-z_-]+)")
 
 
 def now_wib_str() -> str:
@@ -85,11 +88,17 @@ def safe_answer_callback(callback_query_id: str, text: str = "已收到，等待
         log(f"[WARN] safe_answer_callback 跳过 ({callback_query_id}): {exc}")
 
 
+def extract_approval_id(raw: str):
+    m = APR_RE.search(raw or "")
+    return m.group(1) if m else None
+
+
 def parse_callback_data(raw_data: str):
     """
     兼容常见格式：
-    - approve:apr_xxx / reject:apr_xxx / pause:apr_xxx / scale20:apr_xxx
-    - apr_xxx|approve / apr_xxx:reject
+    - apr_xxx:PAUSE / apr_xxx:SCALE_20 / apr_xxx:REJECT
+    - approve:apr_xxx / reject:apr_xxx / pause:apr_xxx
+    - apr_xxx|approve / apr_xxx/reject
     - JSON 字符串 {"id": "...", "action": "..."}
     """
     data = (raw_data or "").strip()
@@ -98,30 +107,69 @@ def parse_callback_data(raw_data: str):
     if data.startswith("{"):
         try:
             obj = json.loads(data)
-            aid = obj.get("approval_id") or obj.get("id")
+            aid = obj.get("approval_id") or obj.get("id") or extract_approval_id(data)
             act = obj.get("action") or obj.get("decision") or "approve"
-            return aid, act
+            return (aid.strip() if isinstance(aid, str) else aid), str(act).strip()
         except Exception:
-            return None, None
+            return extract_approval_id(data), None
+
+    extracted = extract_approval_id(data)
     for sep in (":", "|", "/"):
         if sep in data:
             left, right = data.split(sep, 1)
-            if left.startswith("apr_"):
-                return left.strip(), right.strip()
-            if right.startswith("apr_"):
-                return right.strip(), left.strip()
-            return right.strip(), left.strip()
-    return data, "approve"
+            left, right = left.strip(), right.strip()
+            if extracted == left:
+                return left, right or "approve"
+            if extracted == right:
+                return right, left or "approve"
+            return extracted or left, right or left
+
+    return extracted or data, "approve"
 
 
-def find_approval_entry(pending: dict, approval_id: str):
-    if not approval_id:
-        return None, None
-    if approval_id in pending and isinstance(pending[approval_id], dict):
-        return approval_id, pending[approval_id]
-    for k, v in pending.items():
-        if isinstance(v, dict) and v.get("approval_id") == approval_id:
+def iter_pending_dicts(pending):
+    if isinstance(pending, dict):
+        if isinstance(pending.get("items"), dict):
+            for k, v in pending["items"].items():
+                if isinstance(v, dict):
+                    yield str(k), v
+        for k, v in pending.items():
+            if k in ("items", "meta", "updated_at_wib"):
+                continue
+            if isinstance(v, dict):
+                yield str(k), v
+    elif isinstance(pending, list):
+        for idx, v in enumerate(pending):
+            if isinstance(v, dict):
+                k = str(v.get("approval_id") or v.get("id") or idx)
+                yield k, v
+
+
+def find_approval_entry(pending, approval_id: str, raw_data: str = ""):
+    candidates = []
+    for cand in (
+        (approval_id or "").strip(),
+        extract_approval_id(approval_id or ""),
+        extract_approval_id(raw_data or ""),
+    ):
+        if cand and cand not in candidates:
+            candidates.append(cand)
+
+    if isinstance(pending, dict):
+        for cand in candidates:
+            if cand in pending and isinstance(pending[cand], dict):
+                return cand, pending[cand]
+        items = pending.get("items")
+        if isinstance(items, dict):
+            for cand in candidates:
+                if cand in items and isinstance(items[cand], dict):
+                    return cand, items[cand]
+
+    for k, v in iter_pending_dicts(pending):
+        vid = str(v.get("approval_id") or v.get("id") or "").strip()
+        if k in candidates or (vid and vid in candidates):
             return k, v
+
     return None, None
 
 
@@ -134,10 +182,11 @@ def execute_meta_action(entry: dict, decision: str) -> str:
         campaign_id in WHITELIST_CAMPAIGNS
     )
 
-    if decision.lower() in ("reject", "dismiss", "cancel", "驳回"):
+    decision_norm = (decision or "").strip().lower()
+    if decision_norm in ("reject", "dismiss", "cancel", "驳回"):
         return f"[REJECTED] 已驳回/维持现状（动作: {action_label}）"
 
-    is_pause = ("暂停" in action_label) or (decision.lower() in ("pause", "stop"))
+    is_pause = ("暂停" in action_label) or (decision_norm in ("pause", "stop"))
     if is_pause and is_whitelist:
         return f"[BLOCKED_WHITELIST] 白名单资产受保护，已拦截暂停（{account_id}/{campaign_id}）"
 
@@ -147,7 +196,7 @@ def execute_meta_action(entry: dict, decision: str) -> str:
     if not META_ACCESS_TOKEN:
         return "[ERROR] ALLOW_WRITE=1 但缺少 META_ACCESS_TOKEN"
 
-    if is_pause and adset_id and not adset_id.startswith("adset_demo"):
+    if is_pause and adset_id and not adset_id.lower().startswith("adset_demo"):
         url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{adset_id}"
         payload = urllib.parse.urlencode(
             {"status": "PAUSED", "access_token": META_ACCESS_TOKEN}
@@ -163,7 +212,9 @@ def execute_meta_action(entry: dict, decision: str) -> str:
     return f"[SKIPPED] 暂未实现该写操作的自动执行（decision={decision}, action={action_label}）"
 
 
-def update_card_and_receipt(msg_chat_id, msg_id, orig_text: str, approval_id: str, result_text: str) -> None:
+def update_card_and_receipt(
+    msg_chat_id, msg_id, orig_text: str, approval_id: str, result_text: str
+) -> None:
     stamp = now_wib_str()
     receipt_line = f"审批回执 ({stamp}):\n{result_text}"
     if not msg_chat_id or not msg_id:
@@ -224,10 +275,10 @@ def main() -> int:
     processed = set(state.get("processed_callbacks") or [])
 
     pending_count = sum(
-        1 for v in pending.values() if isinstance(v, dict) and v.get("status") == "PENDING"
+        1 for _, v in iter_pending_dicts(pending) if v.get("status") == "PENDING"
     )
     log(
-        f"[DEBUG] start apply_approval pending_total={len(pending)} "
+        f"[DEBUG] start apply_approval pending_type={type(pending).__name__} "
         f"pending_active={pending_count} offset={offset} allow_write={int(ALLOW_WRITE)}"
     )
 
@@ -269,7 +320,7 @@ def main() -> int:
             continue
 
         approval_id, decision = parse_callback_data(raw_data)
-        key, entry = find_approval_entry(pending, approval_id or "")
+        key, entry = find_approval_entry(pending, approval_id or "", raw_data)
         log(
             f"[DEBUG] callback_id={cq_id} raw_data={raw_data!r} "
             f"matched_key={key!r} decision={decision!r}"
@@ -281,6 +332,11 @@ def main() -> int:
         orig_text = msg.get("text") or ""
 
         if not entry:
+            keys_tail = [k for k, _ in iter_pending_dicts(pending)][-5:]
+            log(
+                f"[WARN] NOT_FOUND raw_data={raw_data!r} approval_id={approval_id!r} "
+                f"keys_tail={keys_tail}"
+            )
             line = f"• {approval_id or raw_data}: [NOT_FOUND] 未在 pending_approvals.json 找到工单"
             summaries.append(line)
             update_card_and_receipt(msg_chat_id, msg_id, orig_text, approval_id or cq_id, line)
