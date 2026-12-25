@@ -6,7 +6,15 @@ on:
     - cron: '0 1 * * *'
     - cron: '0 6 * * *'
     - cron: '0 13 * * *'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      use_demo:
+        description: 'Use demo rows to test approval cards (0 or 1)'
+        required: false
+        default: '0'
+
+permissions:
+  contents: write
 
 jobs:
   run-check:
@@ -28,4 +36,15 @@ jobs:
           FB_AD_ACCOUNT_ID: ${{ secrets.FB_AD_ACCOUNT_ID }}
           WHITELIST_CAMPAIGNS: ${{ secrets.WHITELIST_CAMPAIGNS }}
           MODE: "SHADOW"
+          USE_DEMO: ${{ github.event.inputs.use_demo || '0' }}
         run: python run_cron.py
+
+      - name: Persist approval state files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f pending_approvals.json approval_state.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update guard approval state [skip ci]"
+            git push
+          fi
