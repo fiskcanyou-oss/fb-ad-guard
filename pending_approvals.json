@@ -1,1 +1,24 @@
-{}
+{
+  "apr_1443e82746": {
+    "approval_id": "apr_1443e82746",
+    "account_id": "act_DEMO_02",
+    "campaign_id": "cmp_demo_01",
+    "adset_id": "adset_demo_01",
+    "name": "ID_Lead_Core_Evergreen",
+    "action": "建议暂停换素材",
+    "whitelist": true,
+    "created_at_wib": "20261226_0005_WIB",
+    "status": "PENDING"
+  },
+  "apr_6a8a488599": {
+    "approval_id": "apr_6a8a488599",
+    "account_id": "act_DEMO_02",
+    "campaign_id": "cmp_demo_02",
+    "adset_id": "adset_demo_02",
+    "name": "ID_Lead_Scale_Test",
+    "action": "建议扩量 +20%",
+    "whitelist": false,
+    "created_at_wib": "20261226_0005_WIB",
+    "status": "PENDING"
+  }
+}
