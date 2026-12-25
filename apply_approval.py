@@ -48,6 +48,24 @@ def tg_api(method, payload):
         raise RuntimeError(f"TG {method} HTTP {exc.code}: {body}") from exc
 
 
+def safe_answer_callback(cb_id, text, show_alert="false"):
+    try:
+        return tg_api(
+            "answerCallbackQuery",
+            {
+                "callback_query_id": cb_id,
+                "text": str(text)[:200],
+                "show_alert": str(show_alert).lower(),
+            },
+        )
+    except RuntimeError as exc:
+        msg = str(exc)
+        if "query is too old" in msg or "query ID is invalid" in msg:
+            print(f"[WARN] 跳过过期回调回执 ({cb_id}): {msg}")
+            return None
+        raise
+
+
 def normalize_act_id(raw_id):
     cleaned = raw_id.strip()
     if not cleaned:
@@ -79,7 +97,9 @@ def apply_meta_action(ticket, action):
 
     if action == "PAUSE":
         url = f"https://graph.facebook.com/{API_VERSION}/{object_id}"
-        payload = parse.urlencode({"status": "PAUSED", "access_token": META_ACCESS_TOKEN}).encode("utf-8")
+        payload = parse.urlencode(
+            {"status": "PAUSED", "access_token": META_ACCESS_TOKEN}
+        ).encode("utf-8")
         req = request.Request(url, data=payload, method="POST")
         with request.urlopen(req, timeout=30) as resp:
             res = json.loads(resp.read().decode("utf-8"))
@@ -88,7 +108,9 @@ def apply_meta_action(ticket, action):
     if action == "SCALE_20":
         info_url = (
             f"https://graph.facebook.com/{API_VERSION}/{object_id}?"
-            + parse.urlencode({"fields": "daily_budget", "access_token": META_ACCESS_TOKEN})
+            + parse.urlencode(
+                {"fields": "daily_budget", "access_token": META_ACCESS_TOKEN}
+            )
         )
         with request.urlopen(info_url, timeout=30) as resp:
             info = json.loads(resp.read().decode("utf-8"))
@@ -124,116 +146,3 @@ def main():
 
     if not updates:
         print("没有待处理的 Telegram 回调。")
-        return
-
-    max_update_id = state.get("offset", 0)
-    summary_lines = []
-
-    for upd in updates:
-        upd_id = upd["update_id"]
-        max_update_id = max(max_update_id, upd_id + 1)
-
-        cb = upd.get("callback_query")
-        if not cb:
-            continue
-
-        cb_id = str(cb["id"])
-        from_id = str(cb.get("from", {}).get("id", ""))
-        data = str(cb.get("data", ""))
-        msg = cb.get("message", {})
-        msg_chat_id = str(msg.get("chat", {}).get("id", ""))
-        msg_id = msg.get("message_id")
-
-        if from_id != TG_CHAT_ID:
-            tg_api("answerCallbackQuery", {"callback_query_id": cb_id, "text": "无权限操作", "show_alert": "true"})
-            continue
-
-        if cb_id in processed:
-            tg_api("answerCallbackQuery", {"callback_query_id": cb_id, "text": "该回调已处理", "show_alert": "false"})
-            continue
-
-        parts = data.split(":")
-        if len(parts) != 3:
-            tg_api("answerCallbackQuery", {"callback_query_id": cb_id, "text": "回调格式无效", "show_alert": "true"})
-            processed.add(cb_id)
-            continue
-
-        decision, approval_id, action = parts
-        ticket = pending.get(
-            approval_id,
-            {
-                "approval_id": approval_id,
-                "account_id": act_id,
-                "name": approval_id,
-                "whitelist": False,
-                "status": "PENDING",
-            },
-        )
-
-        if ticket.get("status") == "DONE":
-            tg_api("answerCallbackQuery", {"callback_query_id": cb_id, "text": "工单已完成，幂等跳过", "show_alert": "false"})
-            processed.add(cb_id)
-            continue
-
-        if decision == "REJECT" or action == "NONE":
-            ticket["status"] = "DONE"
-            ticket["result"] = "已驳回/维持"
-            pending[approval_id] = ticket
-            tg_api("answerCallbackQuery", {"callback_query_id": cb_id, "text": "已记录驳回/维持", "show_alert": "false"})
-            result_text = f"❌ {approval_id} 已驳回/维持"
-        elif action == "PAUSE" and is_whitelisted(ticket):
-            ticket["status"] = "DONE"
-            ticket["result"] = "命中白名单，已拦截暂停"
-            pending[approval_id] = ticket
-            tg_api("answerCallbackQuery", {"callback_query_id": cb_id, "text": "白名单资产，禁止暂停", "show_alert": "true"})
-            result_text = f"🛡️ {approval_id} 命中白名单，已拦截暂停"
-        else:
-            try:
-                outcome = apply_meta_action(ticket, action)
-                ticket["status"] = "DONE"
-                ticket["result"] = outcome
-                pending[approval_id] = ticket
-                tg_api("answerCallbackQuery", {"callback_query_id": cb_id, "text": f"已处理: {action}", "show_alert": "false"})
-                result_text = f"✅ {approval_id} ({action}) -> {outcome}"
-            except Exception as exc:
-                ticket["result"] = f"失败: {exc}"
-                pending[approval_id] = ticket
-                tg_api("answerCallbackQuery", {"callback_query_id": cb_id, "text": "执行失败，请看消息", "show_alert": "true"})
-                result_text = f"🚨 {approval_id} ({action}) 失败: {exc}"
-
-        summary_lines.append(result_text)
-        processed.add(cb_id)
-
-        if msg_chat_id and msg_id:
-            orig_text = msg.get("text", "")
-            updated_text = f"{orig_text}\n\n审批回执 ({now_wib_str()}):\n{result_text}"
-            try:
-                tg_api(
-                    "editMessageText",
-                    {
-                        "chat_id": msg_chat_id,
-                        "message_id": msg_id,
-                        "text": updated_text[:4000],
-                    },
-                )
-            except Exception:
-                pass
-
-    state["offset"] = max_update_id
-    state["processed_callbacks"] = list(processed)[-500:]
-    save_json(STATE_FILE, state)
-    save_json(PENDING_FILE, pending)
-
-    if summary_lines:
-        tg_api(
-            "sendMessage",
-            {
-                "chat_id": TG_CHAT_ID,
-                "text": f"📋 审批执行汇总 ({now_wib_str()})\n" + "\n".join(summary_lines),
-            },
-        )
-        print("\n".join(summary_lines))
-
-
-if __name__ == "__main__":
-    main()
