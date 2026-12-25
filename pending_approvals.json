@@ -118,7 +118,11 @@
     "action": "建议暂停换素材",
     "whitelist": true,
     "created_at_wib": "20261226_0050_WIB",
-    "status": "PENDING"
+    "status": "DONE",
+    "decision": "apr_ffce95aa37:PAUSE",
+    "result": "[BLOCKED_WHITELIST] 白名单资产受保护，已拦截暂停（act_DEMO_02/cmp_demo_01）",
+    "handled_at_wib": "20261226_0051_WIB",
+    "callback_id": "3298450423950790942"
   },
   "apr_e0ad786d96": {
     "approval_id": "apr_e0ad786d96",
@@ -129,6 +133,10 @@
     "action": "建议扩量 +20%",
     "whitelist": false,
     "created_at_wib": "20261226_0050_WIB",
-    "status": "PENDING"
+    "status": "DONE",
+    "decision": "apr_e0ad786d96:SCALE_20",
+    "result": "[DRY-RUN] 演练模式未写库，拟执行: apr_e0ad786d96:SCALE_20 / 建议扩量 +20%",
+    "handled_at_wib": "20261226_0051_WIB",
+    "callback_id": "3298450423509179999"
   }
 }
