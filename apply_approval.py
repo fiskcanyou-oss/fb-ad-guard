@@ -280,13 +280,18 @@ def main() -> int:
         msg_id = msg.get("message_id")
         orig_text = msg.get("text") or ""
 
-        if not entry:
-            line = f"• {approval_id or raw_data}: [NOT_FOUND] 未在 pending_approvals.json 找到工单"
-            summaries.append(line)
-            update_card_and_receipt(msg_chat_id, msg_id, orig_text, approval_id or cq_id, line)
-            if cq_id:
-                processed.add(cq_id)
-            continue
+     if not entry:
+        print(
+            f"[WARN] NOT_FOUND raw_data={raw_data!r} approval_id={approval_id!r} "
+            f"keys_tail={list(pending.keys())[-5:]}",
+            flush=True,
+        )
+        line = f"• {approval_id or raw_data}: [NOT_FOUND] 未在 pending_approvals.json 找到工单"
+        summaries.append(line)
+        update_card_and_receipt(msg_chat_id, msg_id, orig_text, approval_id or cq_id, line)
+        if cq_id:
+            processed.add(cq_id)
+        continue
 
         if entry.get("status") == "DONE":
             line = f"• {key}: [ALREADY_DONE] 已处理过，跳过重复执行"
