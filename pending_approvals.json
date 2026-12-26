@@ -138,5 +138,35 @@
     "result": "[DRY-RUN] 演练模式未写库，拟执行: apr_e0ad786d96:SCALE_20 / 建议扩量 +20%",
     "handled_at_wib": "20261226_0051_WIB",
     "callback_id": "3298450423509179999"
+  },
+  "apr_8138e52c45": {
+    "approval_id": "apr_8138e52c45",
+    "account_id": "act_435212854775114,act_292987052968195,act_344965451113531,act_430557561954257,act_2396256117867562",
+    "campaign_id": "cmp_demo_0_core",
+    "adset_id": "adset_demo_0_core",
+    "name": "ID_Lead_Core_Evergreen",
+    "spend": 11.2,
+    "leads": 0,
+    "cpl": null,
+    "action": "建议暂停换素材",
+    "action_code": "PAUSE",
+    "whitelist": false,
+    "created_at_wib": "20261226_1251_WIB",
+    "status": "PENDING"
+  },
+  "apr_871bb09c17": {
+    "approval_id": "apr_871bb09c17",
+    "account_id": "act_435212854775114,act_292987052968195,act_344965451113531,act_430557561954257,act_2396256117867562",
+    "campaign_id": "cmp_demo_0_scale",
+    "adset_id": "adset_demo_0_scale",
+    "name": "ID_Lead_Scale_Test",
+    "spend": 42.0,
+    "leads": 10,
+    "cpl": 4.2,
+    "action": "建议扩量 +20%",
+    "action_code": "SCALE_20",
+    "whitelist": false,
+    "created_at_wib": "20261226_1251_WIB",
+    "status": "PENDING"
   }
 }
