@@ -44,7 +44,7 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
           META_AD_ACCOUNT_ID: ${{ secrets.FB_AD_ACCOUNT_ID }}
-          META_AD_ACCOUNTS: ${{ vars.META_AD_ACCOUNTS }}
+          META_AD_ACCOUNTS: ${{ secrets.META_AD_ACCOUNTS }}
           WHITELIST_CAMPAIGNS: ${{ vars.WHITELIST_CAMPAIGNS }}
           WHITELIST_NAMES: ${{ vars.WHITELIST_NAMES }}
           GRAPH_API_VERSION: "v27.0"
