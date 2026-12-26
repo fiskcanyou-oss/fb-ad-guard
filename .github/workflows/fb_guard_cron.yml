@@ -1,50 +1,66 @@
-name: FB Ad Guard Cron (WIB)
+name: FB Ad Guard Cron
 
 on:
   schedule:
-    # WIB (UTC+7) 08:00 / 13:00 / 20:00 -> UTC 01:00 / 06:00 / 13:00
-    - cron: '0 1 * * *'
-    - cron: '0 6 * * *'
-    - cron: '0 13 * * *'
+    # 08:00 / 13:00 / 20:00 WIB (UTC+7) => 01:00 / 06:00 / 13:00 UTC
+    - cron: "0 1 * * *"
+    - cron: "0 6 * * *"
+    - cron: "0 13 * * *"
   workflow_dispatch:
     inputs:
       use_demo:
-        description: 'Use demo rows to test approval cards (0 or 1)'
+        description: "是否使用 DEMO 数据 (0 或 1)"
         required: false
-        default: '0'
+        default: "0"
+        type: string
+      max_pending_cards:
+        description: "单轮最大审批卡片数"
+        required: false
+        default: "30"
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: fb-ad-guard-main-queue
+  cancel-in-progress: false
+
 jobs:
-  run-check:
+  fb-guard-cron:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
-      - name: Run inspection and notify Telegram
+      - name: Run FB Ad Guard Cron
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
-          FB_AD_ACCOUNT_ID: ${{ secrets.FB_AD_ACCOUNT_ID }}
-          WHITELIST_CAMPAIGNS: ${{ secrets.WHITELIST_CAMPAIGNS }}
-          MODE: "SHADOW"
-          USE_DEMO: ${{ github.event.inputs.use_demo || '0' }}
+          META_AD_ACCOUNT_ID: ${{ secrets.FB_AD_ACCOUNT_ID }}
+          META_AD_ACCOUNTS: ${{ vars.META_AD_ACCOUNTS }}
+          WHITELIST_CAMPAIGNS: ${{ vars.WHITELIST_CAMPAIGNS }}
+          WHITELIST_NAMES: ${{ vars.WHITELIST_NAMES }}
+          GRAPH_API_VERSION: "v27.0"
+          TARGET_CPL: "6.0"
+          MAX_PENDING_CARDS: ${{ github.event.inputs.max_pending_cards || vars.MAX_PENDING_CARDS || '30' }}
+          USE_DEMO: ${{ github.event.inputs.use_demo || vars.USE_DEMO || '0' }}
+          ALLOW_WRITE: "0"
         run: python run_cron.py
 
-      - name: Persist approval state files
+      - name: Persist pending approvals state
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f pending_approvals.json approval_state.json 2>/dev/null || true
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: update guard approval state [skip ci]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(guard): update pending_approvals from cron"
+            git pull --rebase --autostash origin HEAD
             git push
           fi
