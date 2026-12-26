@@ -152,7 +152,11 @@
     "action_code": "PAUSE",
     "whitelist": false,
     "created_at_wib": "20261226_1251_WIB",
-    "status": "PENDING"
+    "status": "DONE",
+    "decision": "PAUSE",
+    "result": "[SKIPPED] 暂未实现该写操作的自动执行（decision=PAUSE, action=建议暂停换素材）",
+    "handled_at_wib": "20261226_1252_WIB",
+    "callback_id": "3298450425352283993"
   },
   "apr_871bb09c17": {
     "approval_id": "apr_871bb09c17",
@@ -167,6 +171,10 @@
     "action_code": "SCALE_20",
     "whitelist": false,
     "created_at_wib": "20261226_1251_WIB",
-    "status": "PENDING"
+    "status": "DONE",
+    "decision": "REJECT",
+    "result": "[REJECTED] 已驳回/维持现状（动作: 建议扩量 +20%）",
+    "handled_at_wib": "20261226_1252_WIB",
+    "callback_id": "3298450423845354018"
   }
 }
