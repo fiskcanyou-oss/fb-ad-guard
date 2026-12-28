@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 WIB_TZ = timezone(timedelta(hours=7))
 
-PENDING_PATH = "pending_approvals.json"
+PENDING_PATH = os.environ.get("PENDING_PATH", "pending_approvals.json").strip()
 
 TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()
 TG_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
@@ -19,6 +19,7 @@ USE_DEMO = os.environ.get("USE_DEMO", "0").strip() == "1"
 
 TARGET_CPL = float(os.environ.get("TARGET_CPL", "6.0"))
 NO_LEAD_PAUSE_SPEND = float(os.environ.get("NO_LEAD_PAUSE_SPEND", "10.0"))
+SCALE_MIN_SPEND = float(os.environ.get("SCALE_MIN_SPEND", "20.0"))
 MAX_PENDING_CARDS = int(os.environ.get("MAX_PENDING_CARDS", "12"))
 TG_CHUNK_LIMIT = 3800
 
@@ -67,6 +68,57 @@ def parse_accounts() -> list[str]:
     return accounts
 
 
+def load_token_slots() -> dict[str, str]:
+    slots: dict[str, str] = {}
+    for key, val in os.environ.items():
+        if key.startswith("META_TOKEN_") and val.strip():
+            slot = key.replace("META_TOKEN_", "", 1).strip().lower()
+            slots[slot] = val.strip()
+    if META_ACCESS_TOKEN and "default" not in slots:
+        slots["default"] = META_ACCESS_TOKEN
+    return slots
+
+
+def load_account_token_map() -> dict[str, str]:
+    raw = os.environ.get("META_ACCOUNT_TOKEN_MAP", "").strip()
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            result: dict[str, str] = {}
+            for k, v in parsed.items():
+                acct = normalize_act_id(str(k))
+                slot = str(v or "").strip().lower()
+                if acct and slot:
+                    result[acct] = slot
+            return result
+    except Exception as exc:
+        log(f"[WARN] 解析 META_ACCOUNT_TOKEN_MAP 失败: {exc}")
+    return {}
+
+
+def resolve_account_token(
+    account_id: str,
+    slots: dict[str, str],
+    token_map: dict[str, str],
+) -> tuple[str, str]:
+    mapped_slot = token_map.get(account_id, "")
+    if mapped_slot:
+        if slots.get(mapped_slot):
+            return slots[mapped_slot], mapped_slot
+        return "", f"missing:{mapped_slot}"
+    if slots.get("bm1"):
+        return slots["bm1"], "bm1"
+    if slots.get("default"):
+        return slots["default"], "default"
+    return "", "missing:none"
+
+
+def mask_token_tail(token: str) -> str:
+    return token[-4:] if len(token) >= 4 else "****"
+
+
 def load_pending(path: str) -> dict:
     if not os.path.exists(path):
         return {}
@@ -80,9 +132,11 @@ def load_pending(path: str) -> dict:
 
 
 def save_pending(path: str, data: dict) -> None:
-    with open(path, "w", encoding="utf-8") as f:
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
         f.write("\n")
+    os.replace(tmp_path, path)
 
 
 def tg_api(method: str, payload: dict) -> dict:
@@ -157,9 +211,9 @@ def extract_leads(actions) -> int:
     return total
 
 
-def fetch_account_insights(account_id: str) -> list[dict]:
-    if not META_ACCESS_TOKEN:
-        raise RuntimeError("缺少 META_ACCESS_TOKEN")
+def fetch_account_insights(account_id: str, token: str, slot: str) -> list[dict]:
+    if not token:
+        raise RuntimeError(f"账户 {account_id} 缺少可用 Token (slot={slot})")
     params = urllib.parse.urlencode(
         {
             "level": "adset",
@@ -169,7 +223,7 @@ def fetch_account_insights(account_id: str) -> list[dict]:
                 "campaign_id,campaign_name,adset_id,adset_name,"
                 "spend,actions,cost_per_action_type"
             ),
-            "access_token": META_ACCESS_TOKEN,
+            "access_token": token,
         }
     )
     url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{account_id}/insights?{params}"
@@ -180,7 +234,9 @@ def fetch_account_insights(account_id: str) -> list[dict]:
             parsed = json.loads(body)
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"Graph API HTTP {exc.code} ({account_id}): {body[:240]}") from exc
+        raise RuntimeError(
+            f"Graph API HTTP {exc.code} ({account_id}, slot={slot}, tok=..{mask_token_tail(token)}): {body[:220]}"
+        ) from exc
 
     rows = parsed.get("data") or []
     normalized = []
@@ -188,10 +244,16 @@ def fetch_account_insights(account_id: str) -> list[dict]:
         spend = float(row.get("spend") or 0.0)
         leads = extract_leads(row.get("actions"))
         cpl = (spend / leads) if leads > 0 else None
-        name = row.get("adset_name") or row.get("campaign_name") or row.get("adset_id") or "unknown"
+        name = (
+            row.get("adset_name")
+            or row.get("campaign_name")
+            or row.get("adset_id")
+            or "unknown"
+        )
         normalized.append(
             {
                 "account_id": account_id,
+                "token_slot": slot,
                 "campaign_id": str(row.get("campaign_id") or ""),
                 "adset_id": str(row.get("adset_id") or ""),
                 "name": str(name),
@@ -209,6 +271,7 @@ def demo_rows(accounts: list[str]) -> list[dict]:
         rows.append(
             {
                 "account_id": acct,
+                "token_slot": "demo",
                 "campaign_id": f"cmp_demo_{idx}_core",
                 "adset_id": f"adset_demo_{idx}_core",
                 "name": "ID_Lead_Core_Evergreen",
@@ -220,6 +283,7 @@ def demo_rows(accounts: list[str]) -> list[dict]:
         rows.append(
             {
                 "account_id": acct,
+                "token_slot": "demo",
                 "campaign_id": f"cmp_demo_{idx}_scale",
                 "adset_id": f"adset_demo_{idx}_scale",
                 "name": "ID_Lead_Scale_Test",
@@ -247,14 +311,14 @@ def evaluate_row(row: dict):
 
     if leads == 0 and spend >= NO_LEAD_PAUSE_SPEND:
         return "建议暂停换素材", "PAUSE", f"花费 ${spend:.2f} 无 Lead", whitelist
-    if cpl is not None and cpl <= TARGET_CPL and spend >= 20.0:
+    if cpl is not None and cpl <= TARGET_CPL and spend >= SCALE_MIN_SPEND:
         return "建议扩量 +20%", "SCALE_20", None, whitelist
     return "保持观察", None, None, whitelist
 
 
-def make_approval_id(stamp: str, row: dict, action_code: str) -> str:
+def make_approval_id(row: dict, action_code: str) -> str:
     raw = (
-        f"{stamp}|{row['account_id']}|{row['campaign_id']}|"
+        f"{row['account_id']}|{row['campaign_id']}|"
         f"{row['adset_id']}|{action_code}"
     )
     digest = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:10]
@@ -266,11 +330,13 @@ def send_approval_card(entry: dict, action_code: str, mode_label: str) -> None:
         return
     cpl_str = f"${entry['cpl']:.2f}" if entry.get("cpl") is not None else "-"
     aid = entry["approval_id"]
+    wl_text = "是（建议人工复核）" if entry.get("whitelist") else "否"
     text = (
         f"待审批工单 ({aid})\n"
-        f"账户: {entry['account_id']} | 资产: {entry['name']}\n"
+        f"账户: {entry['account_id']} (slot: {entry.get('token_slot', 'default')})\n"
+        f"资产: {entry['name']} | AdSet: {entry.get('adset_id') or '-'}\n"
         f"花费 ${entry['spend']:.2f} | Lead {entry['leads']} | CPL {cpl_str}\n"
-        f"建议动作: {entry['action']}\n"
+        f"建议动作: {entry['action']} | 白名单保护: {wl_text}\n"
         f"模式: {mode_label} | 手动触发 FB Ad Guard Apply Approval 处理"
     )
     keyboard = {
@@ -295,8 +361,12 @@ def main() -> int:
     stamp = now_wib_str()
     mode_label = "DEMO" if USE_DEMO else "LIVE"
     accounts = parse_accounts()
+    token_slots = load_token_slots()
+    token_map = load_account_token_map()
+
     log(
         f"[INFO] start run_cron mode={mode_label} accounts={accounts} "
+        f"slots={sorted(token_slots.keys())} mapped={len(token_map)} "
         f"whitelist_campaigns={len(WHITELIST_CAMPAIGNS)}"
     )
 
@@ -304,42 +374,55 @@ def main() -> int:
     account_sections: list[str] = []
     new_entries: list[tuple[dict, str]] = []
     failed_accounts: list[str] = []
+    failed_set: set[str] = set()
 
     if USE_DEMO:
-        grouped = {acct: [r for r in demo_rows(accounts) if r["account_id"] == acct] for acct in accounts}
+        grouped = {
+            acct: [r for r in demo_rows(accounts) if r["account_id"] == acct]
+            for acct in accounts
+        }
     else:
         grouped = {}
         for acct in accounts:
+            token, slot = resolve_account_token(acct, token_slots, token_map)
             try:
-                grouped[acct] = fetch_account_insights(acct)
+                grouped[acct] = fetch_account_insights(acct, token, slot)
             except Exception as exc:
-                log(f"[ERROR] 拉取账户 {acct} 失败: {exc}")
-                failed_accounts.append(f"• {acct}: {exc}")
+                log(f"[ERROR] 拉取账户 {acct} (slot={slot}) 失败: {exc}")
+                failed_accounts.append(f"• {acct} [{slot}]: {exc}")
+                failed_set.add(acct)
                 grouped[acct] = []
 
     for acct in accounts:
-        rows = grouped.get(acct) or []
-        if not rows and acct in [x.split(":")[0].replace("• ", "") for x in failed_accounts]:
+        if acct in failed_set:
             continue
-        lines = [f"【{acct}】"]
+        rows = grouped.get(acct) or []
+        slot = token_map.get(acct) or ("bm1" if token_slots.get("bm1") else "default")
+        lines = [f"【{acct} | {slot}】"]
         if not rows:
             lines.append("• 今日暂无 insights 数据")
         for row in rows:
             action_label, action_code, warn_text, whitelist = evaluate_row(row)
             cpl_str = f"${row['cpl']:.2f}" if row["cpl"] is not None else "-"
             lines.append(
-                f"• {row['name']} ({acct})\n"
+                f"• {row['name']} ({row['adset_id'] or acct})\n"
                 f"  花费 ${row['spend']:.2f} | Lead {row['leads']} | CPL {cpl_str}\n"
                 f"  动作: {action_label}"
             )
             if warn_text:
                 lines.append(f"  ⚠️ {warn_text}")
+            if whitelist and action_code:
+                lines.append("  🛡️ 白名单保护命中")
 
             if action_code:
-                aid = make_approval_id(stamp, row, action_code)
+                aid = make_approval_id(row, action_code)
+                existing = pending.get(aid) or {}
+                existing_status = existing.get("status")
+
                 entry = {
                     "approval_id": aid,
                     "account_id": acct,
+                    "token_slot": row.get("token_slot", slot),
                     "campaign_id": row["campaign_id"],
                     "adset_id": row["adset_id"],
                     "name": row["name"],
@@ -349,11 +432,16 @@ def main() -> int:
                     "action": action_label,
                     "action_code": action_code,
                     "whitelist": whitelist,
-                    "created_at_wib": stamp,
-                    "status": "PENDING",
+                    "last_seen_wib": stamp,
+                    "created_at_wib": existing.get("created_at_wib", stamp),
+                    "status": existing_status if existing_status in {"APPLIED", "REJECTED"} else "PENDING",
                 }
                 pending[aid] = entry
-                new_entries.append((entry, action_code))
+
+                # 仅在首次生成 PENDING 工单时发审批卡，避免每小时刷重单
+                if existing_status is None:
+                    new_entries.append((entry, action_code))
+
         account_sections.append("\n".join(lines))
 
     header = (
@@ -372,7 +460,10 @@ def main() -> int:
     sent_cards = 0
     for entry, action_code in new_entries:
         if sent_cards >= MAX_PENDING_CARDS:
-            log(f"[WARN] 达到单轮工单上限 MAX_PENDING_CARDS={MAX_PENDING_CARDS}，其余已落盘待下轮")
+            log(
+                f"[WARN] 达到单轮工单上限 MAX_PENDING_CARDS={MAX_PENDING_CARDS}，"
+                f"其余已落盘待下轮"
+            )
             break
         try:
             send_approval_card(entry, action_code, mode_label)
