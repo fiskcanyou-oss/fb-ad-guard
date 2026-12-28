@@ -214,5 +214,35 @@
     "result": "[DRY-RUN] 演练模式未写库，拟执行: SCALE_20 / 建议扩量 +20%",
     "handled_at_wib": "20261228_2151_WIB",
     "callback_id": "3298450425317541232"
+  },
+  "apr_9cc41e8911": {
+    "approval_id": "apr_9cc41e8911",
+    "account_id": "act_435212854775114",
+    "campaign_id": "120251922294720118",
+    "adset_id": "120251922294730118",
+    "name": "1",
+    "spend": 29.48,
+    "leads": 18,
+    "cpl": 1.6377777777777778,
+    "action": "建议扩量 +20%",
+    "action_code": "SCALE_20",
+    "whitelist": false,
+    "created_at_wib": "20261228_2154_WIB",
+    "status": "PENDING"
+  },
+  "apr_e04d8d736d": {
+    "approval_id": "apr_e04d8d736d",
+    "account_id": "act_292987052968195",
+    "campaign_id": "120252238960650305",
+    "adset_id": "120252239012630305",
+    "name": "1 - 8",
+    "spend": 30.26,
+    "leads": 14,
+    "cpl": 2.1614285714285715,
+    "action": "建议扩量 +20%",
+    "action_code": "SCALE_20",
+    "whitelist": false,
+    "created_at_wib": "20261228_2154_WIB",
+    "status": "PENDING"
   }
 }
