@@ -176,5 +176,35 @@
     "result": "[REJECTED] 已驳回/维持现状（动作: 建议扩量 +20%）",
     "handled_at_wib": "20261226_1252_WIB",
     "callback_id": "3298450423845354018"
+  },
+  "apr_481b35b429": {
+    "approval_id": "apr_481b35b429",
+    "account_id": "act_435212854775114",
+    "campaign_id": "120251922294720118",
+    "adset_id": "120251922294730118",
+    "name": "1",
+    "spend": 29.45,
+    "leads": 18,
+    "cpl": 1.636111111111111,
+    "action": "建议扩量 +20%",
+    "action_code": "SCALE_20",
+    "whitelist": false,
+    "created_at_wib": "20261228_2151_WIB",
+    "status": "PENDING"
+  },
+  "apr_6cd6db9f43": {
+    "approval_id": "apr_6cd6db9f43",
+    "account_id": "act_292987052968195",
+    "campaign_id": "120252238960650305",
+    "adset_id": "120252239012630305",
+    "name": "1 - 8",
+    "spend": 30.24,
+    "leads": 14,
+    "cpl": 2.1599999999999997,
+    "action": "建议扩量 +20%",
+    "action_code": "SCALE_20",
+    "whitelist": false,
+    "created_at_wib": "20261228_2151_WIB",
+    "status": "PENDING"
   }
 }
