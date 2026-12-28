@@ -244,5 +244,35 @@
     "whitelist": false,
     "created_at_wib": "20261228_2154_WIB",
     "status": "PENDING"
+  },
+  "apr_3393f3eecc": {
+    "approval_id": "apr_3393f3eecc",
+    "account_id": "act_435212854775114",
+    "campaign_id": "120251922294720118",
+    "adset_id": "120251922294730118",
+    "name": "1",
+    "spend": 29.54,
+    "leads": 18,
+    "cpl": 1.641111111111111,
+    "action": "建议扩量 +20%",
+    "action_code": "SCALE_20",
+    "whitelist": false,
+    "created_at_wib": "20261228_2203_WIB",
+    "status": "PENDING"
+  },
+  "apr_d274019802": {
+    "approval_id": "apr_d274019802",
+    "account_id": "act_292987052968195",
+    "campaign_id": "120252238960650305",
+    "adset_id": "120252239012630305",
+    "name": "1 - 8",
+    "spend": 30.27,
+    "leads": 14,
+    "cpl": 2.162142857142857,
+    "action": "建议扩量 +20%",
+    "action_code": "SCALE_20",
+    "whitelist": false,
+    "created_at_wib": "20261228_2203_WIB",
+    "status": "PENDING"
   }
 }
