@@ -326,7 +326,7 @@
     "action": "建议扩量 +20%",
     "action_code": "SCALE_20",
     "whitelist": false,
-    "last_seen_wib": "20261228_2346_WIB",
+    "last_seen_wib": "20261228_2348_WIB",
     "created_at_wib": "20261228_2331_WIB",
     "status": "PENDING"
   },
@@ -343,7 +343,7 @@
     "action": "建议扩量 +20%",
     "action_code": "SCALE_20",
     "whitelist": false,
-    "last_seen_wib": "20261228_2346_WIB",
+    "last_seen_wib": "20261228_2348_WIB",
     "created_at_wib": "20261228_2331_WIB",
     "status": "PENDING"
   }
