@@ -190,7 +190,11 @@
     "action_code": "SCALE_20",
     "whitelist": false,
     "created_at_wib": "20261228_2151_WIB",
-    "status": "PENDING"
+    "status": "DONE",
+    "decision": "SCALE_20",
+    "result": "[DRY-RUN] 演练模式未写库，拟执行: SCALE_20 / 建议扩量 +20%",
+    "handled_at_wib": "20261228_2151_WIB",
+    "callback_id": "3298450424717572642"
   },
   "apr_6cd6db9f43": {
     "approval_id": "apr_6cd6db9f43",
@@ -205,6 +209,10 @@
     "action_code": "SCALE_20",
     "whitelist": false,
     "created_at_wib": "20261228_2151_WIB",
-    "status": "PENDING"
+    "status": "DONE",
+    "decision": "SCALE_20",
+    "result": "[DRY-RUN] 演练模式未写库，拟执行: SCALE_20 / 建议扩量 +20%",
+    "handled_at_wib": "20261228_2151_WIB",
+    "callback_id": "3298450425317541232"
   }
 }
