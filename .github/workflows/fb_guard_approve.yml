@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       allow_write:
-        description: "是否允许真实写库 (0 或 1)"
+        description: "是否允许真实写库（0 或 1）"
         required: false
         default: "0"
         type: string
@@ -33,6 +33,9 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          META_TOKEN_BM1: ${{ secrets.META_TOKEN_BM1 }}
+          META_TOKEN_BM2: ${{ secrets.META_TOKEN_BM2 }}
+          META_ACCOUNT_TOKEN_MAP: ${{ secrets.META_ACCOUNT_TOKEN_MAP }}
           WHITELIST_CAMPAIGNS: ${{ vars.WHITELIST_CAMPAIGNS }}
           GRAPH_API_VERSION: "v27.0"
           ALLOW_WRITE: ${{ github.event.inputs.allow_write || '0' }}
@@ -44,7 +47,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --staged --quiet; then
-            git commit -m "chore(guard): apply telegram approvals"
+            git commit -m "chore(guard): apply telegram approvals [skip ci]"
             git pull --rebase --autostash origin HEAD
             git push
           fi
