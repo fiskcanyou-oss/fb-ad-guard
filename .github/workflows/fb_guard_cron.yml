@@ -2,14 +2,11 @@ name: FB Ad Guard Cron
 
 on:
   schedule:
-    # 08:00 / 13:00 / 20:00 WIB (UTC+7) => 01:00 / 06:00 / 13:00 UTC
-    - cron: "0 1 * * *"
-    - cron: "0 6 * * *"
-    - cron: "0 13 * * *"
+    - cron: "0 * * * *" # Runs every hour (UTC)
   workflow_dispatch:
     inputs:
       use_demo:
-        description: "是否使用 DEMO 数据 (0 或 1)"
+        description: "是否使用 DEMO 数据（0 或 1）"
         required: false
         default: "0"
         type: string
