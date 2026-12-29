@@ -830,13 +830,13 @@
     "campaign_id": "120256826069110119",
     "adset_id": "120256826104230119",
     "name": "1",
-    "spend": 24.27,
+    "spend": 24.9,
     "leads": 12,
-    "cpl": 2.0225,
+    "cpl": 2.0749999999999997,
     "action": "建议扩量 +20%",
     "action_code": "SCALE_20",
     "whitelist": false,
-    "last_seen_wib": "20261229_1239_WIB",
+    "last_seen_wib": "20261229_1249_WIB",
     "created_at_wib": "20261229_1239_WIB",
     "status": "PENDING"
   }
