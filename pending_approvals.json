@@ -9,10 +9,10 @@
     "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm1",
-    "spend": 19.4,
+    "spend": 20.08,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Ho_Chi_Minh",
-    "updated_at_utc": "2026-12-29T08:02:24.288937+00:00"
+    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
   },
   {
     "act_id": "act_753305638747843",
@@ -21,13 +21,13 @@
     "adset_name": "1",
     "id": "a_c8f23704f8d9",
     "is_demo": false,
-    "leads": 12,
+    "leads": 14,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 16.54,
+    "spend": 18.09,
     "status": "APPLY_FAILED",
     "tz_name": "Asia/Dhaka",
-    "updated_at_utc": "2026-12-29T08:02:24.288937+00:00"
+    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
   },
   {
     "act_id": "act_678138499457562",
@@ -39,10 +39,10 @@
     "leads": 12,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 35.15,
+    "spend": 36.21,
     "status": "APPLY_FAILED",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T08:02:24.288937+00:00"
+    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
   },
   {
     "act_id": "act_2744819432472719",
@@ -54,10 +54,10 @@
     "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 18.76,
+    "spend": 20.21,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T08:02:24.288937+00:00"
+    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
   },
   {
     "act_id": "act_430557561954257",
@@ -66,13 +66,12 @@
     "adset_name": "1",
     "id": "a_1128bf802463",
     "is_demo": false,
-    "leads": 6,
+    "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm1",
-    "spend": 20.36,
+    "spend": 21.55,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Ho_Chi_Minh",
-    "updated_at_utc": "2026-12-29T08:02:24.288937+00:00",
-    "decided_at_utc": "2026-12-29T08:03:41.221194+00:00"
+    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
   }
 ]
