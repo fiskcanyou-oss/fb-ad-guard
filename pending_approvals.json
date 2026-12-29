@@ -9,10 +9,10 @@
     "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm1",
-    "spend": 20.08,
+    "spend": 22.45,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Ho_Chi_Minh",
-    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
+    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
   },
   {
     "act_id": "act_753305638747843",
@@ -21,13 +21,13 @@
     "adset_name": "1",
     "id": "a_c8f23704f8d9",
     "is_demo": false,
-    "leads": 14,
+    "leads": 18,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 18.09,
+    "spend": 22.58,
     "status": "APPLY_FAILED",
     "tz_name": "Asia/Dhaka",
-    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
+    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
   },
   {
     "act_id": "act_678138499457562",
@@ -36,13 +36,13 @@
     "adset_name": "1",
     "id": "a_e6be7acf5272",
     "is_demo": false,
-    "leads": 12,
+    "leads": 14,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 36.21,
+    "spend": 39.73,
     "status": "APPLY_FAILED",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
+    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
   },
   {
     "act_id": "act_2744819432472719",
@@ -54,10 +54,10 @@
     "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 20.21,
+    "spend": 26.16,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
+    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
   },
   {
     "act_id": "act_430557561954257",
@@ -69,9 +69,24 @@
     "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm1",
-    "spend": 21.55,
+    "spend": 24.56,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Ho_Chi_Minh",
-    "updated_at_utc": "2026-12-29T08:17:11.895602+00:00"
+    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
+  },
+  {
+    "act_id": "act_623162278275931",
+    "action": "SCALE_20",
+    "adset_id": "120253554842090203",
+    "adset_name": "1",
+    "id": "a_e9a2a3e51f34",
+    "is_demo": false,
+    "leads": 6,
+    "local_date": "2026-12-29",
+    "slot": "bm2",
+    "spend": 7.51,
+    "status": "PENDING",
+    "tz_name": "America/Chihuahua",
+    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
   }
 ]
