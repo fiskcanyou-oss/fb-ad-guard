@@ -70,8 +70,9 @@
     "local_date": "2026-12-29",
     "slot": "bm1",
     "spend": 20.36,
-    "status": "PENDING",
+    "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Ho_Chi_Minh",
-    "updated_at_utc": "2026-12-29T08:02:24.288937+00:00"
+    "updated_at_utc": "2026-12-29T08:02:24.288937+00:00",
+    "decided_at_utc": "2026-12-29T08:03:41.221194+00:00"
   }
 ]
