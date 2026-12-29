@@ -6,14 +6,13 @@
     "adset_name": "1",
     "id": "a_b38cad19d32b",
     "is_demo": false,
-    "leads": 6,
+    "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm1",
-    "spend": 18.13,
+    "spend": 18.25,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Ho_Chi_Minh",
-    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00",
-    "decided_at_utc": "2026-12-29T07:32:37.910215+00:00"
+    "updated_at_utc": "2026-12-29T07:39:43.576176+00:00"
   },
   {
     "act_id": "act_753305638747843",
@@ -25,12 +24,10 @@
     "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 12.69,
+    "spend": 14.16,
     "status": "APPLY_FAILED",
     "tz_name": "Asia/Dhaka",
-    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00",
-    "apply_detail": "missing daily_budget (may be CBO/lifetime budget)",
-    "decided_at_utc": "2026-12-29T07:35:57.598085+00:00"
+    "updated_at_utc": "2026-12-29T07:39:43.576176+00:00"
   },
   {
     "act_id": "act_678138499457562",
@@ -42,12 +39,10 @@
     "leads": 12,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 33.43,
+    "spend": 33.74,
     "status": "APPLY_FAILED",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00",
-    "apply_detail": "missing daily_budget (may be CBO/lifetime budget)",
-    "decided_at_utc": "2026-12-29T07:35:57.598085+00:00"
+    "updated_at_utc": "2026-12-29T07:39:43.576176+00:00"
   },
   {
     "act_id": "act_2744819432472719",
@@ -59,9 +54,9 @@
     "leads": 6,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 15.03,
+    "spend": 16.31,
     "status": "PENDING",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00"
+    "updated_at_utc": "2026-12-29T07:39:43.576176+00:00"
   }
 ]
