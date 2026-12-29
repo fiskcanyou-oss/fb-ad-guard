@@ -75,8 +75,12 @@ def answer_callback(token: str, callback_id: str, text: str) -> None:
     url = f"https://api.telegram.org/bot{token}/answerCallbackQuery"
     data = urllib.parse.urlencode({"callback_query_id": callback_id, "text": text[:180]}).encode("utf-8")
     req = urllib.request.Request(url, data=data, method="POST")
-    with urllib.request.urlopen(req, timeout=15):
-        pass
+    try:
+        with urllib.request.urlopen(req, timeout=15):
+            pass
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        print(f"[WARN] answerCallbackQuery HTTP {exc.code}: {body[:200]}")
 
 
 def scale_adset_budget_20(adset_id: str, token: str, api_ver: str) -> tuple[bool, str]:
