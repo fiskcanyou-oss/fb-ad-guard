@@ -139,7 +139,9 @@ def scale_adset_budget_20(adset_id: str, token: str, api_ver: str) -> tuple[bool
         if raw_budget is None:
             return False, "missing daily_budget (may be CBO/lifetime budget)"
         old_budget = int(raw_budget)
-        new_budget = int((Decimal(old_budget) * Decimal("1.20")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        new_budget = int(
+            (Decimal(old_budget) * Decimal("1.20")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        )
 
         post_url = f"https://graph.facebook.com/{api_ver}/{adset_id}"
         body = urllib.parse.urlencode({"daily_budget": str(new_budget), "access_token": token}).encode("utf-8")
@@ -252,7 +254,11 @@ def main() -> None:
 
         if current_status == "APPLIED":
             answer_callback(tg_token, cb_id, f"已执行过: {target_id}")
-            finalize_telegram_card(tg_token, cq, f"✅ 已扩量+20%（幂等跳过 | {matched_item.get('apply_detail', '')}）")
+            finalize_telegram_card(
+                tg_token,
+                cq,
+                f"✅ 已扩量+20%（幂等跳过 | {matched_item.get('apply_detail', '')}）",
+            )
             continue
 
         action = str(matched_item.get("action") or "")
