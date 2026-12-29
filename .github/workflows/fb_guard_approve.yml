@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       allow_write:
-        description: "是否允许真实写库（0 或 1）"
+        description: "是否允许真实写库（留空读 Secrets/Variables，填 1 开启，填 0 关闭）"
         required: false
-        default: "0"
+        default: ""
         type: string
 
 permissions:
@@ -38,8 +38,10 @@ jobs:
           META_ACCOUNT_TOKEN_MAP: ${{ secrets.META_ACCOUNT_TOKEN_MAP }}
           WHITELIST_CAMPAIGNS: ${{ vars.WHITELIST_CAMPAIGNS }}
           GRAPH_API_VERSION: "v27.0"
-          ALLOW_WRITE: ${{ github.event.inputs.allow_write || '0' }}
-        run: python apply_approval.py
+          ALLOW_WRITE: ${{ inputs.allow_write != '' && inputs.allow_write || secrets.ALLOW_WRITE || vars.ALLOW_WRITE || '0' }}
+        run: |
+          echo "Effective ALLOW_WRITE=${ALLOW_WRITE}"
+          python apply_approval.py
 
       - name: Persist approval state files
         run: |
