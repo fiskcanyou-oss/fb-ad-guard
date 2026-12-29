@@ -85,8 +85,10 @@
     "local_date": "2026-12-29",
     "slot": "bm2",
     "spend": 7.51,
-    "status": "PENDING",
+    "status": "APPLY_FAILED",
     "tz_name": "America/Chihuahua",
-    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
+    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00",
+    "apply_detail": "missing daily_budget (may be CBO/lifetime budget)",
+    "decided_at_utc": "2026-12-29T09:51:18.234718+00:00"
   }
 ]
