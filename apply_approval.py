@@ -7,6 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
@@ -69,18 +70,61 @@ def fetch_tg_updates(token: str, offset: int) -> list[dict[str, Any]]:
     return payload.get("result", []) if payload.get("ok") else []
 
 
-def answer_callback(token: str, callback_id: str, text: str) -> None:
-    if not token or not callback_id:
+def tg_post(token: str, method: str, payload: dict[str, Any]) -> None:
+    if not token:
         return
-    url = f"https://api.telegram.org/bot{token}/answerCallbackQuery"
-    data = urllib.parse.urlencode({"callback_query_id": callback_id, "text": text[:180]}).encode("utf-8")
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    data = urllib.parse.urlencode(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=15):
             pass
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
-        print(f"[WARN] answerCallbackQuery HTTP {exc.code}: {body[:200]}")
+        print(f"[WARN] {method} HTTP {exc.code}: {body[:200]}")
+    except Exception as exc:
+        print(f"[WARN] {method} error: {exc}")
+
+
+def answer_callback(token: str, callback_id: str, text: str) -> None:
+    if not callback_id:
+        return
+    tg_post(token, "answerCallbackQuery", {"callback_query_id": callback_id, "text": text[:180]})
+
+
+def finalize_telegram_card(token: str, cq: dict[str, Any], status_line: str) -> None:
+    msg = cq.get("message") or {}
+    chat = msg.get("chat") or {}
+    chat_id = chat.get("id")
+    message_id = msg.get("message_id")
+    if chat_id is None or message_id is None:
+        return
+
+    # 1. 移除内联按钮，防止重复点击
+    tg_post(
+        token,
+        "editMessageReplyMarkup",
+        {
+            "chat_id": str(chat_id),
+            "message_id": str(message_id),
+            "reply_markup": json.dumps({"inline_keyboard": []}, ensure_ascii=False),
+        },
+    )
+
+    # 2. 追加处理状态到卡片正文末尾
+    orig_text = str(msg.get("text") or "").strip()
+    if orig_text and status_line not in orig_text:
+        updated_text = f"{orig_text}\n\n{status_line}"[:4000]
+        tg_post(
+            token,
+            "editMessageText",
+            {
+                "chat_id": str(chat_id),
+                "message_id": str(message_id),
+                "text": updated_text,
+                "disable_web_page_preview": "true",
+            },
+        )
 
 
 def scale_adset_budget_20(adset_id: str, token: str, api_ver: str) -> tuple[bool, str]:
@@ -94,7 +138,8 @@ def scale_adset_budget_20(adset_id: str, token: str, api_ver: str) -> tuple[bool
         raw_budget = info.get("daily_budget")
         if raw_budget is None:
             return False, "missing daily_budget (may be CBO/lifetime budget)"
-        new_budget = int(round(int(raw_budget) * 1.20))
+        old_budget = int(raw_budget)
+        new_budget = int((Decimal(old_budget) * Decimal("1.20")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
         post_url = f"https://graph.facebook.com/{api_ver}/{adset_id}"
         body = urllib.parse.urlencode({"daily_budget": str(new_budget), "access_token": token}).encode("utf-8")
@@ -102,7 +147,7 @@ def scale_adset_budget_20(adset_id: str, token: str, api_ver: str) -> tuple[bool
         with urllib.request.urlopen(req, timeout=20) as resp:
             res = json.loads(resp.read().decode("utf-8"))
         if res.get("success") is True or "id" in res:
-            return True, f"daily_budget {raw_budget} -> {new_budget}"
+            return True, f"daily_budget {old_budget} -> {new_budget}"
         return False, f"unexpected response: {res}"
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="replace")
@@ -184,19 +229,30 @@ def main() -> None:
             answer_callback(tg_token, cb_id, f"未找到待审批工单: {target_id}")
             continue
 
+        current_status = str(matched_item.get("status") or "PENDING")
+
         if decision == "reject":
-            matched_item["status"] = "REJECTED"
-            matched_item["decided_at_utc"] = now_iso
-            applied += 1
+            if current_status != "REJECTED":
+                matched_item["status"] = "REJECTED"
+                matched_item["decided_at_utc"] = now_iso
+                applied += 1
             answer_callback(tg_token, cb_id, f"已驳回 {target_id}")
+            finalize_telegram_card(tg_token, cq, f"❌ 已驳回 ({now_iso[:19]} UTC)")
             continue
 
         # decision == "approve"
         if not allow_write:
-            matched_item["status"] = "APPROVED_DRY_RUN"
-            matched_item["decided_at_utc"] = now_iso
-            applied += 1
+            if current_status == "PENDING":
+                matched_item["status"] = "APPROVED_DRY_RUN"
+                matched_item["decided_at_utc"] = now_iso
+                applied += 1
             answer_callback(tg_token, cb_id, f"已记录演练批准 {target_id}")
+            finalize_telegram_card(tg_token, cq, f"🧪 已批准（演练，未改预算 | {now_iso[:19]} UTC）")
+            continue
+
+        if current_status == "APPLIED":
+            answer_callback(tg_token, cb_id, f"已执行过: {target_id}")
+            finalize_telegram_card(tg_token, cq, f"✅ 已扩量+20%（幂等跳过 | {matched_item.get('apply_detail', '')}）")
             continue
 
         action = str(matched_item.get("action") or "")
@@ -210,13 +266,21 @@ def main() -> None:
             matched_item["status"] = "APPLIED" if ok else "APPLY_FAILED"
             matched_item["apply_detail"] = detail
             matched_item["decided_at_utc"] = now_iso
-            applied += 1 if ok else 0
+            if ok:
+                applied += 1
             print(f"[{'INFO' if ok else 'ERROR'}] {target_id} {detail}")
             answer_callback(tg_token, cb_id, f"{'已扩量+20%' if ok else '执行失败'}: {detail[:100]}")
+            status_line = (
+                f"✅ 已扩量 +20%（{detail} | {now_iso[:19]} UTC）"
+                if ok
+                else f"⚠️ 扩量失败（{detail[:160]} | {now_iso[:19]} UTC）"
+            )
+            finalize_telegram_card(tg_token, cq, status_line)
         else:
             matched_item["status"] = "APPROVED_UNSUPPORTED"
             matched_item["decided_at_utc"] = now_iso
             answer_callback(tg_token, cb_id, f"暂不支持自动执行动作: {action or 'UNKNOWN'}")
+            finalize_telegram_card(tg_token, cq, f"ℹ️ 暂不支持自动执行: {action or 'UNKNOWN'}")
 
     save_json(PENDING_PATH, pending)
     if updates:
