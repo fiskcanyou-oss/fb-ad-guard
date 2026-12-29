@@ -439,28 +439,28 @@ def main() -> None:
             if r["alert"]:
                 report_lines.append(f"  {r['alert']}")
 
-           if not use_demo and r["action"] in {"SCALE_20", "PAUSE_CREATIVE"}:
-                aid = short_approval_id(act_id, r["adset_id"], win["ymd"])
-                item = {
-                    "id": aid,
-                    "is_demo": use_demo,
-                    "act_id": act_id,
-                    "slot": slot,
-                    "tz_name": win["tz_name"],
-                    "local_date": win["ymd"],
-                    "adset_id": r["adset_id"],
-                    "adset_name": r["adset_name"],
-                    "action": r["action"],
-                    "spend": round(spend, 2),
-                    "leads": leads,
-                    "status": existing_by_id.get(aid, {}).get("status", "PENDING"),
-                    "updated_at_utc": now_utc.isoformat(),
-                }
-                existing_by_id[aid] = item
-                if item["status"] == "PENDING" and not use_demo:
-                    actionable_items.append(item)
+            if not use_demo and r["action"] in {"SCALE_20", "PAUSE_CREATIVE"}:
+            aid = short_approval_id(act_id, r["adset_id"], win["ymd"])
+            item = {
+            "id": aid,
+            "is_demo": use_demo,
+            "act_id": act_id,
+            "slot": slot,
+            "tz_name": win["tz_name"],
+            "local_date": win["ymd"],
+            "adset_id": r["adset_id"],
+            "adset_name": r["adset_name"],
+            "action": r["action"],
+            "spend": round(spend, 2),
+            "leads": leads,
+            "status": existing_by_id.get(aid, {}).get("status", "PENDING"),
+            "updated_at_utc": now_utc.isoformat(),
+            }
+            existing_by_id[aid] = item
+            if item["status"] == "PENDING" and not use_demo:
+            actionable_items.append(item)
 
-    if not use_demo:
+       if not use_demo:
     save_json(PENDING_PATH, list(existing_by_id.values()))
 else:
     print("[INFO] DEMO mode: skip writing pending_approvals.json")
