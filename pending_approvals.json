@@ -26,9 +26,11 @@
     "local_date": "2026-12-29",
     "slot": "bm2",
     "spend": 12.69,
-    "status": "PENDING",
+    "status": "APPLY_FAILED",
     "tz_name": "Asia/Dhaka",
-    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00"
+    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00",
+    "apply_detail": "missing daily_budget (may be CBO/lifetime budget)",
+    "decided_at_utc": "2026-12-29T07:35:57.598085+00:00"
   },
   {
     "act_id": "act_678138499457562",
@@ -41,9 +43,11 @@
     "local_date": "2026-12-29",
     "slot": "bm2",
     "spend": 33.43,
-    "status": "PENDING",
+    "status": "APPLY_FAILED",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00"
+    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00",
+    "apply_detail": "missing daily_budget (may be CBO/lifetime budget)",
+    "decided_at_utc": "2026-12-29T07:35:57.598085+00:00"
   },
   {
     "act_id": "act_2744819432472719",
