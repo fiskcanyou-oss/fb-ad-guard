@@ -55,8 +55,9 @@
     "local_date": "2026-12-29",
     "slot": "bm2",
     "spend": 16.31,
-    "status": "PENDING",
+    "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T07:39:43.576176+00:00"
+    "updated_at_utc": "2026-12-29T07:39:43.576176+00:00",
+    "decided_at_utc": "2026-12-29T07:40:26.326401+00:00"
   }
 ]
