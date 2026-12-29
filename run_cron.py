@@ -439,7 +439,7 @@ def main() -> None:
             if r["alert"]:
                 report_lines.append(f"  {r['alert']}")
 
-            if r["action"] in {"SCALE_20", "PAUSE_CREATIVE"}:
+           if not use_demo and r["action"] in {"SCALE_20", "PAUSE_CREATIVE"}:
                 aid = short_approval_id(act_id, r["adset_id"], win["ymd"])
                 item = {
                     "id": aid,
@@ -460,7 +460,10 @@ def main() -> None:
                 if item["status"] == "PENDING" and not use_demo:
                     actionable_items.append(item)
 
+    if not use_demo:
     save_json(PENDING_PATH, list(existing_by_id.values()))
+else:
+    print("[INFO] DEMO mode: skip writing pending_approvals.json")
 
     total_cpl_str = f"${(total_spend / total_leads):.2f}" if total_leads > 0 else "-"
     report_lines.insert(
