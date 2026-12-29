@@ -1,1 +1,62 @@
-[]
+[
+  {
+    "act_id": "act_435212854775114",
+    "action": "SCALE_20",
+    "adset_id": "120251922294730118",
+    "adset_name": "1",
+    "id": "a_b38cad19d32b",
+    "is_demo": false,
+    "leads": 6,
+    "local_date": "2026-12-29",
+    "slot": "bm1",
+    "spend": 18.13,
+    "status": "PENDING",
+    "tz_name": "Asia/Ho_Chi_Minh",
+    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00"
+  },
+  {
+    "act_id": "act_753305638747843",
+    "action": "SCALE_20",
+    "adset_id": "120252834117360564",
+    "adset_name": "1",
+    "id": "a_c8f23704f8d9",
+    "is_demo": false,
+    "leads": 8,
+    "local_date": "2026-12-29",
+    "slot": "bm2",
+    "spend": 12.69,
+    "status": "PENDING",
+    "tz_name": "Asia/Dhaka",
+    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00"
+  },
+  {
+    "act_id": "act_678138499457562",
+    "action": "SCALE_20",
+    "adset_id": "120256826104230119",
+    "adset_name": "1",
+    "id": "a_e6be7acf5272",
+    "is_demo": false,
+    "leads": 12,
+    "local_date": "2026-12-29",
+    "slot": "bm2",
+    "spend": 33.43,
+    "status": "PENDING",
+    "tz_name": "Asia/Almaty",
+    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00"
+  },
+  {
+    "act_id": "act_2744819432472719",
+    "action": "SCALE_20",
+    "adset_id": "120253164711140548",
+    "adset_name": "1",
+    "id": "a_0df0618a818a",
+    "is_demo": false,
+    "leads": 6,
+    "local_date": "2026-12-29",
+    "slot": "bm2",
+    "spend": 15.03,
+    "status": "PENDING",
+    "tz_name": "Asia/Almaty",
+    "updated_at_utc": "2026-12-29T07:31:50.442693+00:00"
+  }
+]

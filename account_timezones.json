@@ -1,1 +1,57 @@
-{}
+{
+  "act_2744819432472719": {
+    "timezone_name": "Asia/Almaty",
+    "timezone_offset_hours_utc": 5,
+    "updated_at_utc": "2026-12-29T07:31:57.402184+00:00"
+  },
+  "act_292987052968195": {
+    "timezone_name": "Asia/Ho_Chi_Minh",
+    "timezone_offset_hours_utc": 7,
+    "updated_at_utc": "2026-12-29T07:31:52.033976+00:00"
+  },
+  "act_316734812678586": {
+    "timezone_name": "Asia/Dhaka",
+    "timezone_offset_hours_utc": 6,
+    "updated_at_utc": "2026-12-29T07:32:00.418066+00:00"
+  },
+  "act_430557561954257": {
+    "timezone_name": "Asia/Ho_Chi_Minh",
+    "timezone_offset_hours_utc": 7,
+    "updated_at_utc": "2026-12-29T07:31:53.026493+00:00"
+  },
+  "act_435212854775114": {
+    "timezone_name": "Asia/Ho_Chi_Minh",
+    "timezone_offset_hours_utc": 7,
+    "updated_at_utc": "2026-12-29T07:31:50.824050+00:00"
+  },
+  "act_623162278275931": {
+    "timezone_name": "America/Chihuahua",
+    "timezone_offset_hours_utc": -6,
+    "updated_at_utc": "2026-12-29T07:32:01.285986+00:00"
+  },
+  "act_678138499457562": {
+    "timezone_name": "Asia/Almaty",
+    "timezone_offset_hours_utc": 5,
+    "updated_at_utc": "2026-12-29T07:31:56.216643+00:00"
+  },
+  "act_685402065593254": {
+    "timezone_name": "Asia/Dhaka",
+    "timezone_offset_hours_utc": 6,
+    "updated_at_utc": "2026-12-29T07:31:59.400611+00:00"
+  },
+  "act_753305638747843": {
+    "timezone_name": "Asia/Dhaka",
+    "timezone_offset_hours_utc": 6,
+    "updated_at_utc": "2026-12-29T07:31:55.169283+00:00"
+  },
+  "act_816943623904094": {
+    "timezone_name": "Africa/Addis_Ababa",
+    "timezone_offset_hours_utc": 3,
+    "updated_at_utc": "2026-12-29T07:31:54.011279+00:00"
+  },
+  "act_966745827104872": {
+    "timezone_name": "Asia/Almaty",
+    "timezone_offset_hours_utc": 5,
+    "updated_at_utc": "2026-12-29T07:31:58.472141+00:00"
+  }
+}
