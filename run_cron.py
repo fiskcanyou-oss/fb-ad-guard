@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hashlib
 import json
 import os
@@ -5,479 +7,498 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
 
-WIB_TZ = timezone(timedelta(hours=7))
+TZ_CACHE_PATH = Path("account_timezones.json")
+PENDING_PATH = Path("pending_approvals.json")
+OFFSET_PATH = Path("tg_update_offset.json")
 
-PENDING_PATH = os.environ.get("PENDING_PATH", "pending_approvals.json").strip()
-
-TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()
-TG_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
-META_ACCESS_TOKEN = os.environ.get("META_ACCESS_TOKEN", "").strip()
-GRAPH_API_VERSION = os.environ.get("GRAPH_API_VERSION", "v27.0").strip()
-USE_DEMO = os.environ.get("USE_DEMO", "0").strip() == "1"
-
-TARGET_CPL = float(os.environ.get("TARGET_CPL", "6.0"))
-NO_LEAD_PAUSE_SPEND = float(os.environ.get("NO_LEAD_PAUSE_SPEND", "10.0"))
-SCALE_MIN_SPEND = float(os.environ.get("SCALE_MIN_SPEND", "20.0"))
-MAX_PENDING_CARDS = int(os.environ.get("MAX_PENDING_CARDS", "12"))
-TG_CHUNK_LIMIT = 3800
-
-DEFAULT_ACCOUNT_ID = "act_435212854775114"
-WHITELIST_CAMPAIGNS = {
-    x.strip()
-    for x in os.environ.get("WHITELIST_CAMPAIGNS", "").split(",")
-    if x.strip()
-}
-WHITELIST_NAMES = {
-    x.strip().lower()
-    for x in os.environ.get("WHITELIST_NAMES", "evergreen,core").split(",")
-    if x.strip()
+OFFSET_FALLBACK: dict[float, str] = {
+    -8.0: "America/Los_Angeles",
+    -7.0: "America/Denver",
+    -6.0: "America/Chicago",
+    -5.0: "America/New_York",
+    -3.0: "America/Sao_Paulo",
+    0.0: "UTC",
+    1.0: "Europe/Berlin",
+    2.0: "Africa/Johannesburg",
+    5.5: "Asia/Kolkata",
+    7.0: "Asia/Jakarta",
+    8.0: "Asia/Singapore",
 }
 
 
-def now_wib_str() -> str:
-    return datetime.now(WIB_TZ).strftime("%Y%m%d_%H%M_WIB")
+def load_json(path: Path, default: Any) -> Any:
+    if not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
 
 
-def log(msg: str) -> None:
-    print(msg, flush=True)
+def save_json(path: Path, data: Any) -> None:
+    path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
 
 
 def normalize_act_id(raw: str) -> str:
-    s = (raw or "").strip()
+    s = raw.strip()
     if not s:
         return ""
     return s if s.startswith("act_") else f"act_{s}"
 
 
 def parse_accounts() -> list[str]:
-    raw_list = os.environ.get("META_AD_ACCOUNTS", "").strip()
-    accounts: list[str] = []
-    if raw_list:
-        for part in raw_list.split(","):
-            acct = normalize_act_id(part)
-            if acct and acct not in accounts:
-                accounts.append(acct)
-    if not accounts:
-        fallback = normalize_act_id(os.environ.get("META_AD_ACCOUNT_ID", ""))
-        if fallback:
-            accounts.append(fallback)
-    if not accounts:
-        accounts.append(DEFAULT_ACCOUNT_ID)
-    return accounts
+    raw = os.getenv("META_AD_ACCOUNTS", "").strip()
+    if not raw:
+        return []
+    seen: list[str] = []
+    for part in raw.split(","):
+        aid = normalize_act_id(part)
+        if aid and aid not in seen:
+            seen.append(aid)
+    return seen
 
 
-def load_token_slots() -> dict[str, str]:
-    slots: dict[str, str] = {}
-    for key, val in os.environ.items():
-        if key.startswith("META_TOKEN_") and val.strip():
-            slot = key.replace("META_TOKEN_", "", 1).strip().lower()
-            slots[slot] = val.strip()
-    if META_ACCESS_TOKEN and "default" not in slots:
-        slots["default"] = META_ACCESS_TOKEN
-    return slots
-
-
-def load_account_token_map() -> dict[str, str]:
-    raw = os.environ.get("META_ACCOUNT_TOKEN_MAP", "").strip()
+def parse_token_map() -> dict[str, str]:
+    raw = os.getenv("META_ACCOUNT_TOKEN_MAP", "").strip()
     if not raw:
         return {}
     try:
         parsed = json.loads(raw)
         if isinstance(parsed, dict):
-            result: dict[str, str] = {}
-            for k, v in parsed.items():
-                acct = normalize_act_id(str(k))
-                slot = str(v or "").strip().lower()
-                if acct and slot:
-                    result[acct] = slot
-            return result
+            return {str(k).strip(): str(v).strip() for k, v in parsed.items() if str(v).strip()}
     except Exception as exc:
-        log(f"[WARN] 解析 META_ACCOUNT_TOKEN_MAP 失败: {exc}")
+        print(f"[WARN] META_ACCOUNT_TOKEN_MAP parse failed: {exc}", file=sys.stderr)
     return {}
 
 
-def resolve_account_token(
-    account_id: str,
-    slots: dict[str, str],
-    token_map: dict[str, str],
-) -> tuple[str, str]:
-    mapped_slot = token_map.get(account_id, "")
-    if mapped_slot:
-        if slots.get(mapped_slot):
-            return slots[mapped_slot], mapped_slot
-        return "", f"missing:{mapped_slot}"
-    if slots.get("bm1"):
-        return slots["bm1"], "bm1"
-    if slots.get("default"):
-        return slots["default"], "default"
-    return "", "missing:none"
+def resolve_token_and_slot(act_id: str, token_map: dict[str, str]) -> tuple[str, str]:
+    bm1 = os.getenv("META_TOKEN_BM1", "").strip()
+    bm2 = os.getenv("META_TOKEN_BM2", "").strip()
+    fallback = os.getenv("META_ACCESS_TOKEN", "").strip()
+
+    slot = token_map.get(act_id) or token_map.get(act_id.replace("act_", "")) or ""
+    slot_norm = slot.lower()
+
+    if slot_norm in {"bm1", "meta_token_bm1"} and bm1:
+        return bm1, "bm1"
+    if slot_norm in {"bm2", "meta_token_bm2"} and bm2:
+        return bm2, "bm2"
+    if slot.startswith("EAA") or len(slot) > 40:
+        return slot, "mapped"
+    if bm1:
+        return bm1, "bm1"
+    if bm2:
+        return bm2, "bm2"
+    return fallback, "default"
 
 
-def mask_token_tail(token: str) -> str:
-    return token[-4:] if len(token) >= 4 else "****"
-
-
-def load_pending(path: str) -> dict:
-    if not os.path.exists(path):
-        return {}
+def http_get_json(url: str, timeout: int = 25) -> dict[str, Any]:
+    req = urllib.request.Request(url, headers={"User-Agent": "fb-ad-guard/1.0"})
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except Exception as exc:
-        log(f"[WARN] 读取 {path} 失败，使用空字典: {exc}")
-        return {}
-
-
-def save_pending(path: str, data: dict) -> None:
-    tmp_path = f"{path}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-    os.replace(tmp_path, path)
-
-
-def tg_api(method: str, payload: dict) -> dict:
-    if not TG_BOT_TOKEN:
-        raise RuntimeError("缺少 TG_BOT_TOKEN")
-    url = f"https://api.telegram.org/bot{TG_BOT_TOKEN}/{method}"
-    encoded = urllib.parse.urlencode(
-        {k: v for k, v in payload.items() if v is not None}
-    ).encode("utf-8")
-    req = urllib.request.Request(url, data=encoded, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
-            parsed = json.loads(body)
-            if not parsed.get("ok"):
-                raise RuntimeError(f"Telegram {method} 返回 ok=false: {body}")
-            return parsed
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"Telegram {method} HTTP {exc.code}: {body}") from exc
+        raise RuntimeError(f"HTTP {exc.code}: {body[:400]}") from exc
 
 
-def split_message(text: str, limit: int = TG_CHUNK_LIMIT) -> list[str]:
-    if len(text) <= limit:
-        return [text]
-    chunks: list[str] = []
-    current = ""
-    for line in text.splitlines(keepends=True):
-        if len(line) > limit:
-            if current:
-                chunks.append(current)
-                current = ""
-            for i in range(0, len(line), limit):
-                chunks.append(line[i : i + limit])
-            continue
-        if len(current) + len(line) > limit:
-            chunks.append(current)
-            current = line
-        else:
-            current += line
-    if current:
-        chunks.append(current)
-    return chunks
+def get_account_timezone(
+    act_id: str,
+    token: str,
+    api_ver: str,
+    cache: dict[str, Any],
+    force_refresh: bool = False,
+) -> str:
+    if not force_refresh:
+        cached = cache.get(act_id, {})
+        if isinstance(cached, dict) and cached.get("timezone_name"):
+            return str(cached["timezone_name"])
 
+    qs = urllib.parse.urlencode(
+        {
+            "fields": "id,name,timezone_name,timezone_offset_hours_utc",
+            "access_token": token,
+        }
+    )
+    url = f"https://graph.facebook.com/{api_ver}/{act_id}?{qs}"
+    tz_name = "Asia/Jakarta"
+    offset: Any = None
 
-def send_tg_chunks(text: str) -> None:
-    if not TG_BOT_TOKEN or not TG_CHAT_ID:
-        log("[WARN] 缺少 TG_BOT_TOKEN 或 TG_CHAT_ID，跳过推送")
-        return
-    chunks = split_message(text)
-    total = len(chunks)
-    for idx, chunk in enumerate(chunks, start=1):
-        prefix = f"({idx}/{total})\n" if total > 1 else ""
-        tg_api("sendMessage", {"chat_id": TG_CHAT_ID, "text": (prefix + chunk)[:4096]})
+    try:
+        data = http_get_json(url)
+        tz_name = (data.get("timezone_name") or "").strip()
+        offset = data.get("timezone_offset_hours_utc")
+        if not tz_name and offset is not None:
+            tz_name = OFFSET_FALLBACK.get(float(offset), "Asia/Jakarta")
+        if not tz_name:
+            tz_name = "Asia/Jakarta"
+    except Exception as exc:
+        print(f"[WARN] timezone lookup failed for {act_id}: {exc}", file=sys.stderr)
+        tz_name = str(cache.get(act_id, {}).get("timezone_name") or "Asia/Jakarta")
 
-
-def extract_leads(actions) -> int:
-    if not isinstance(actions, list):
-        return 0
-    lead_types = {
-        "lead",
-        "onsite_conversion.lead_grouped",
-        "offsite_conversion.fb_pixel_lead",
+    cache[act_id] = {
+        "timezone_name": tz_name,
+        "timezone_offset_hours_utc": offset,
+        "updated_at_utc": datetime.now(timezone.utc).isoformat(),
     }
+    return tz_name
+
+
+def account_local_window(tz_name: str, now_utc: datetime) -> dict[str, str]:
+    try:
+        tz = ZoneInfo(tz_name)
+    except Exception:
+        tz_name = "Asia/Jakarta"
+        tz = ZoneInfo(tz_name)
+    local_dt = now_utc.astimezone(tz)
+    ymd = local_dt.strftime("%Y-%m-%d")
+    return {
+        "tz_name": tz_name,
+        "ymd": ymd,
+        "local_str": local_dt.strftime("%Y-%m-%d %H:%M %Z"),
+        "time_range_json": json.dumps({"since": ymd, "until": ymd}, separators=(",", ":")),
+    }
+
+
+def extract_leads(row: dict[str, Any]) -> int:
+    actions = row.get("actions") or []
     total = 0
-    for item in actions:
-        if isinstance(item, dict) and item.get("action_type") in lead_types:
+    for act in actions:
+        if not isinstance(act, dict):
+            continue
+        action_type = str(act.get("action_type") or "")
+        if action_type in {"lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead"}:
             try:
-                total += int(float(item.get("value", 0)))
+                total += int(float(act.get("value") or 0))
             except Exception:
                 pass
     return total
 
 
-def fetch_account_insights(account_id: str, token: str, slot: str) -> list[dict]:
-    if not token:
-        raise RuntimeError(f"账户 {account_id} 缺少可用 Token (slot={slot})")
-    params = urllib.parse.urlencode(
-        {
-            "level": "adset",
-            "date_preset": "today",
-            "limit": "200",
-            "fields": (
-                "campaign_id,campaign_name,adset_id,adset_name,"
-                "spend,actions,cost_per_action_type"
-            ),
-            "access_token": token,
-        }
-    )
-    url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{account_id}/insights?{params}"
-    req = urllib.request.Request(url, method="GET")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
-            parsed = json.loads(body)
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(
-            f"Graph API HTTP {exc.code} ({account_id}, slot={slot}, tok=..{mask_token_tail(token)}): {body[:220]}"
-        ) from exc
+def fetch_adset_insights_all_pages(
+    act_id: str,
+    token: str,
+    api_ver: str,
+    time_range_json: str,
+) -> list[dict[str, Any]]:
+    params = {
+        "level": "adset",
+        "fields": "adset_id,adset_name,spend,actions",
+        "time_range": time_range_json,
+        "limit": "500",
+        "access_token": token,
+    }
+    url: str | None = f"https://graph.facebook.com/{api_ver}/{act_id}/insights?{urllib.parse.urlencode(params)}"
+    rows: list[dict[str, Any]] = []
+    pages = 0
 
-    rows = parsed.get("data") or []
-    normalized = []
-    for row in rows:
-        spend = float(row.get("spend") or 0.0)
-        leads = extract_leads(row.get("actions"))
-        cpl = (spend / leads) if leads > 0 else None
-        name = (
-            row.get("adset_name")
-            or row.get("campaign_name")
-            or row.get("adset_id")
-            or "unknown"
-        )
-        normalized.append(
-            {
-                "account_id": account_id,
-                "token_slot": slot,
-                "campaign_id": str(row.get("campaign_id") or ""),
-                "adset_id": str(row.get("adset_id") or ""),
-                "name": str(name),
-                "spend": spend,
-                "leads": leads,
-                "cpl": cpl,
-            }
-        )
-    return normalized
+    while url and pages < 50:
+        payload = http_get_json(url)
+        data = payload.get("data") or []
+        if isinstance(data, list):
+            rows.extend(data)
+        paging = payload.get("paging") or {}
+        next_url = paging.get("next")
+        url = str(next_url) if next_url else None
+        pages += 1
 
-
-def demo_rows(accounts: list[str]) -> list[dict]:
-    rows = []
-    for idx, acct in enumerate(accounts):
-        rows.append(
-            {
-                "account_id": acct,
-                "token_slot": "demo",
-                "campaign_id": f"cmp_demo_{idx}_core",
-                "adset_id": f"adset_demo_{idx}_core",
-                "name": "ID_Lead_Core_Evergreen",
-                "spend": 11.20,
-                "leads": 0,
-                "cpl": None,
-            }
-        )
-        rows.append(
-            {
-                "account_id": acct,
-                "token_slot": "demo",
-                "campaign_id": f"cmp_demo_{idx}_scale",
-                "adset_id": f"adset_demo_{idx}_scale",
-                "name": "ID_Lead_Scale_Test",
-                "spend": 42.00,
-                "leads": 10,
-                "cpl": 4.20,
-            }
-        )
     return rows
 
 
-def is_whitelisted(row: dict) -> bool:
-    cid = row.get("campaign_id", "")
-    if cid and cid in WHITELIST_CAMPAIGNS:
-        return True
-    name_l = (row.get("name") or "").lower()
-    return any(tok in name_l for tok in WHITELIST_NAMES if tok)
+def decide_action(spend: float, leads: int, target_cpl: float) -> tuple[str, str]:
+    if leads == 0 and spend >= 10.0:
+        return "PAUSE_CREATIVE", f"建议暂停换素材（花费 ${spend:.2f} 无 Lead）"
+    if leads >= 5:
+        cpl = spend / leads
+        if cpl <= target_cpl * 0.75:
+            return "SCALE_20", f"建议扩量 +20%（CPL ${cpl:.2f}）"
+    return "HOLD", "保持观察"
 
 
-def evaluate_row(row: dict):
-    spend = row["spend"]
-    leads = row["leads"]
-    cpl = row["cpl"]
-    whitelist = is_whitelisted(row)
-
-    if leads == 0 and spend >= NO_LEAD_PAUSE_SPEND:
-        return "建议暂停换素材", "PAUSE", f"花费 ${spend:.2f} 无 Lead", whitelist
-    if cpl is not None and cpl <= TARGET_CPL and spend >= SCALE_MIN_SPEND:
-        return "建议扩量 +20%", "SCALE_20", None, whitelist
-    return "保持观察", None, None, whitelist
-
-
-def make_approval_id(row: dict, action_code: str) -> str:
-    raw = (
-        f"{row['account_id']}|{row['campaign_id']}|"
-        f"{row['adset_id']}|{action_code}"
-    )
-    digest = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:10]
-    return f"apr_{digest}"
-
-
-def send_approval_card(entry: dict, action_code: str, mode_label: str) -> None:
-    if not TG_BOT_TOKEN or not TG_CHAT_ID:
-        return
-    cpl_str = f"${entry['cpl']:.2f}" if entry.get("cpl") is not None else "-"
-    aid = entry["approval_id"]
-    wl_text = "是（建议人工复核）" if entry.get("whitelist") else "否"
-    text = (
-        f"待审批工单 ({aid})\n"
-        f"账户: {entry['account_id']} (slot: {entry.get('token_slot', 'default')})\n"
-        f"资产: {entry['name']} | AdSet: {entry.get('adset_id') or '-'}\n"
-        f"花费 ${entry['spend']:.2f} | Lead {entry['leads']} | CPL {cpl_str}\n"
-        f"建议动作: {entry['action']} | 白名单保护: {wl_text}\n"
-        f"模式: {mode_label} | 手动触发 FB Ad Guard Apply Approval 处理"
-    )
-    keyboard = {
-        "inline_keyboard": [
-            [
-                {"text": "确认执行", "callback_data": f"{aid}:{action_code}"[:64]},
-                {"text": "驳回维持", "callback_data": f"{aid}:REJECT"[:64]},
-            ]
+def build_demo_accounts(accounts: list[str], now_utc: datetime, tz_cache: dict[str, Any]) -> list[dict[str, Any]]:
+    results = []
+    for idx, act_id in enumerate(accounts):
+        slot = "bm1" if idx < 4 else "bm2"
+        tz_name = str(tz_cache.get(act_id, {}).get("timezone_name") or "Asia/Jakarta")
+        win = account_local_window(tz_name, now_utc)
+        rows = [
+            {
+                "adset_id": f"adset_demo_{idx}_core",
+                "adset_name": "ID_Lead_Core_Evergreen",
+                "spend": 11.20,
+                "leads": 0,
+                "cpl": None,
+                "action": "PAUSE_CREATIVE",
+                "action_text": "建议暂停换素材",
+                "alert": "⚠️ 花费 $11.20 无 Lead",
+            },
+            {
+                "adset_id": f"adset_demo_{idx}_scale",
+                "adset_name": "ID_Lead_Scale_Test",
+                "spend": 42.00,
+                "leads": 10,
+                "cpl": 4.20,
+                "action": "SCALE_20",
+                "action_text": "建议扩量 +20%",
+                "alert": "",
+            },
         ]
+        results.append(
+            {
+                "act_id": act_id,
+                "slot": slot,
+                "window": win,
+                "rows": rows,
+                "error": "",
+            }
+        )
+    return results
+
+
+def short_approval_id(act_id: str, adset_id: str, ymd: str) -> str:
+    digest = hashlib.sha1(f"{act_id}:{adset_id}:{ymd}".encode("utf-8")).hexdigest()[:12]
+    return f"a_{digest}"
+
+
+def send_telegram_message(token: str, chat_id: str, text: str, reply_markup: dict[str, Any] | None = None) -> None:
+    if not token or not chat_id:
+        return
+    payload: dict[str, Any] = {
+        "chat_id": chat_id,
+        "text": text,
+        "disable_web_page_preview": True,
     }
-    tg_api(
-        "sendMessage",
-        {
-            "chat_id": TG_CHAT_ID,
-            "text": text[:4000],
-            "reply_markup": json.dumps(keyboard, ensure_ascii=False),
-        },
-    )
+    if reply_markup is not None:
+        payload["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
 
-
-def main() -> int:
-    stamp = now_wib_str()
-    mode_label = "DEMO" if USE_DEMO else "LIVE"
-    accounts = parse_accounts()
-    token_slots = load_token_slots()
-    token_map = load_account_token_map()
-
-    log(
-        f"[INFO] start run_cron mode={mode_label} accounts={accounts} "
-        f"slots={sorted(token_slots.keys())} mapped={len(token_map)} "
-        f"whitelist_campaigns={len(WHITELIST_CAMPAIGNS)}"
-    )
-
-    pending = load_pending(PENDING_PATH)
-    account_sections: list[str] = []
-    new_entries: list[tuple[dict, str]] = []
-    failed_accounts: list[str] = []
-    failed_set: set[str] = set()
-
-    if USE_DEMO:
-        grouped = {
-            acct: [r for r in demo_rows(accounts) if r["account_id"] == acct]
-            for acct in accounts
-        }
-    else:
-        grouped = {}
-        for acct in accounts:
-            token, slot = resolve_account_token(acct, token_slots, token_map)
-            try:
-                grouped[acct] = fetch_account_insights(acct, token, slot)
-            except Exception as exc:
-                log(f"[ERROR] 拉取账户 {acct} (slot={slot}) 失败: {exc}")
-                failed_accounts.append(f"• {acct} [{slot}]: {exc}")
-                failed_set.add(acct)
-                grouped[acct] = []
-
-    for acct in accounts:
-        if acct in failed_set:
-            continue
-        rows = grouped.get(acct) or []
-        slot = token_map.get(acct) or ("bm1" if token_slots.get("bm1") else "default")
-        lines = [f"【{acct} | {slot}】"]
-        if not rows:
-            lines.append("• 今日暂无 insights 数据")
-        for row in rows:
-            action_label, action_code, warn_text, whitelist = evaluate_row(row)
-            cpl_str = f"${row['cpl']:.2f}" if row["cpl"] is not None else "-"
-            lines.append(
-                f"• {row['name']} ({row['adset_id'] or acct})\n"
-                f"  花费 ${row['spend']:.2f} | Lead {row['leads']} | CPL {cpl_str}\n"
-                f"  动作: {action_label}"
-            )
-            if warn_text:
-                lines.append(f"  ⚠️ {warn_text}")
-            if whitelist and action_code:
-                lines.append("  🛡️ 白名单保护命中")
-
-            if action_code:
-                aid = make_approval_id(row, action_code)
-                existing = pending.get(aid) or {}
-                existing_status = existing.get("status")
-
-                entry = {
-                    "approval_id": aid,
-                    "account_id": acct,
-                    "token_slot": row.get("token_slot", slot),
-                    "campaign_id": row["campaign_id"],
-                    "adset_id": row["adset_id"],
-                    "name": row["name"],
-                    "spend": row["spend"],
-                    "leads": row["leads"],
-                    "cpl": row["cpl"],
-                    "action": action_label,
-                    "action_code": action_code,
-                    "whitelist": whitelist,
-                    "last_seen_wib": stamp,
-                    "created_at_wib": existing.get("created_at_wib", stamp),
-                    "status": existing_status if existing_status in {"APPLIED", "REJECTED"} else "PENDING",
-                }
-                pending[aid] = entry
-
-                # 仅在首次生成 PENDING 工单时发审批卡，避免每小时刷重单
-                if existing_status is None:
-                    new_entries.append((entry, action_code))
-
-        account_sections.append("\n".join(lines))
-
-    header = (
-        f"📊 印尼 FB 广告定时巡检\n"
-        f"时间: {stamp} | 模式: {mode_label} | 目标 CPL: ≤ ${TARGET_CPL:.2f} | 账户数: {len(accounts)}"
-    )
-    body_parts = [header] + account_sections
-    if failed_accounts:
-        body_parts.append("❌ 拉取失败账户:\n" + "\n".join(failed_accounts))
-
+    data = urllib.parse.urlencode(payload).encode("utf-8")
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    req = urllib.request.Request(url, data=data, method="POST")
     try:
-        send_tg_chunks("\n\n".join(body_parts))
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+            if not body.get("ok"):
+                print(f"[WARN] Telegram sendMessage failed: {body}", file=sys.stderr)
     except Exception as exc:
-        log(f"[ERROR] 巡检汇总推送失败: {exc}")
+        print(f"[WARN] Telegram request error: {exc}", file=sys.stderr)
 
-    sent_cards = 0
-    for entry, action_code in new_entries:
-        if sent_cards >= MAX_PENDING_CARDS:
-            log(
-                f"[WARN] 达到单轮工单上限 MAX_PENDING_CARDS={MAX_PENDING_CARDS}，"
-                f"其余已落盘待下轮"
+
+def split_chunks(lines: list[str], max_chars: int = 3500) -> list[str]:
+    chunks: list[str] = []
+    buf: list[str] = []
+    size = 0
+    for line in lines:
+        add = len(line) + 1
+        if buf and size + add > max_chars:
+            chunks.append("\n".join(buf))
+            buf = [line]
+            size = add
+        else:
+            buf.append(line)
+            size += add
+    if buf:
+        chunks.append("\n".join(buf))
+    return chunks
+
+
+def main() -> None:
+    now_utc = datetime.now(timezone.utc)
+    api_ver = os.getenv("GRAPH_API_VERSION", "v27.0").strip()
+    target_cpl = float(os.getenv("TARGET_CPL", "6.0"))
+    use_demo = os.getenv("USE_DEMO", "0").strip() == "1"
+    force_tz_refresh = os.getenv("FORCE_TZ_REFRESH", "0").strip() == "1"
+    disable_buttons = os.getenv("TG_DISABLE_BUTTONS", "0").strip() == "1"
+
+    tg_token = os.getenv("TG_BOT_TOKEN", "").strip()
+    tg_chat_id = os.getenv("TG_CHAT_ID", "").strip()
+
+    accounts = parse_accounts()
+    if not accounts:
+        print("[ERROR] META_AD_ACCOUNTS is empty", file=sys.stderr)
+        sys.exit(1)
+
+    token_map = parse_token_map()
+    tz_cache = load_json(TZ_CACHE_PATH, {})
+    if not isinstance(tz_cache, dict):
+        tz_cache = {}
+
+    account_reports: list[dict[str, Any]] = []
+    if use_demo:
+        account_reports = build_demo_accounts(accounts, now_utc, tz_cache)
+    else:
+        for act_id in accounts:
+            token, slot = resolve_token_and_slot(act_id, token_map)
+            if not token:
+                tz_name = str(tz_cache.get(act_id, {}).get("timezone_name") or "Asia/Jakarta")
+                account_reports.append(
+                    {
+                        "act_id": act_id,
+                        "slot": slot,
+                        "window": account_local_window(tz_name, now_utc),
+                        "rows": [],
+                        "error": "missing token",
+                    }
+                )
+                continue
+
+            tz_name = get_account_timezone(act_id, token, api_ver, tz_cache, force_refresh=force_tz_refresh)
+            win = account_local_window(tz_name, now_utc)
+            rows_out: list[dict[str, Any]] = []
+            err_msg = ""
+
+            try:
+                raw_rows = fetch_adset_insights_all_pages(act_id, token, api_ver, win["time_range_json"])
+                for r in raw_rows:
+                    adset_id = str(r.get("adset_id") or "")
+                    adset_name = str(r.get("adset_name") or adset_id)
+                    spend = float(r.get("spend") or 0.0)
+                    leads = extract_leads(r)
+                    cpl = (spend / leads) if leads > 0 else None
+                    action, action_text = decide_action(spend, leads, target_cpl)
+                    alert = f"⚠️ 花费 ${spend:.2f} 无 Lead" if (leads == 0 and spend >= 10.0) else ""
+                    rows_out.append(
+                        {
+                            "adset_id": adset_id,
+                            "adset_name": adset_name,
+                            "spend": spend,
+                            "leads": leads,
+                            "cpl": cpl,
+                            "action": action,
+                            "action_text": action_text,
+                            "alert": alert,
+                        }
+                    )
+            except Exception as exc:
+                err_msg = str(exc)
+                print(f"[WARN] insights failed for {act_id} ({win['tz_name']}): {err_msg}", file=sys.stderr)
+
+            account_reports.append(
+                {
+                    "act_id": act_id,
+                    "slot": slot,
+                    "window": win,
+                    "rows": rows_out,
+                    "error": err_msg,
+                }
             )
-            break
-        try:
-            send_approval_card(entry, action_code, mode_label)
-            sent_cards += 1
-        except Exception as exc:
-            log(f"[WARN] 发送工单卡片失败 ({entry['approval_id']}): {exc}")
 
-    save_pending(PENDING_PATH, pending)
-    log(
-        f"[INFO] finish run_cron accounts={len(accounts)} failed={len(failed_accounts)} "
-        f"new_approvals={len(new_entries)} sent_cards={sent_cards}"
+    save_json(TZ_CACHE_PATH, tz_cache)
+
+    # 汇总与审批工单生成
+    existing_pending = load_json(PENDING_PATH, [])
+    if isinstance(existing_pending, dict):
+        pending_items = list(existing_pending.get("items") or [])
+    elif isinstance(existing_pending, list):
+        pending_items = list(existing_pending)
+    else:
+        pending_items = []
+
+    existing_by_id = {str(it.get("id")): it for it in pending_items if isinstance(it, dict) and it.get("id")}
+
+    total_spend = 0.0
+    total_leads = 0
+    actionable_items: list[dict[str, Any]] = []
+    report_lines: list[str] = [
+        "📊 印尼 FB 广告定时巡检",
+        f"基准时间: {now_utc.strftime('%Y-%m-%d %H:%M UTC')} | 模式: {'DEMO' if use_demo else 'LIVE'} | 目标 CPL: ≤ ${target_cpl:.2f} | 账户数: {len(account_reports)}",
+    ]
+
+    for rep in account_reports:
+        act_id = rep["act_id"]
+        slot = rep["slot"]
+        win = rep["window"]
+        report_lines.append("")
+        report_lines.append(f"【{act_id} | {slot} | {win['tz_name']} | 本地 {win['local_str']}】")
+
+        if rep["error"]:
+            report_lines.append(f"- 拉取失败: {rep['error']}")
+            continue
+
+        rows = rep["rows"]
+        if not rows:
+            report_lines.append("- 当地自然日暂无 insights")
+            continue
+
+        for r in rows:
+            spend = float(r["spend"])
+            leads = int(r["leads"])
+            total_spend += spend
+            total_leads += leads
+            cpl_str = f"${r['cpl']:.2f}" if r["cpl"] is not None else "-"
+            report_lines.append(f"- {r['adset_name']} ({r['adset_id']})")
+            report_lines.append(f"  花费 ${spend:.2f} | Lead {leads} | CPL {cpl_str}")
+            report_lines.append(f"  动作: {r['action_text']}")
+            if r["alert"]:
+                report_lines.append(f"  {r['alert']}")
+
+            if r["action"] in {"SCALE_20", "PAUSE_CREATIVE"}:
+                aid = short_approval_id(act_id, r["adset_id"], win["ymd"])
+                item = {
+                    "id": aid,
+                    "is_demo": use_demo,
+                    "act_id": act_id,
+                    "slot": slot,
+                    "tz_name": win["tz_name"],
+                    "local_date": win["ymd"],
+                    "adset_id": r["adset_id"],
+                    "adset_name": r["adset_name"],
+                    "action": r["action"],
+                    "spend": round(spend, 2),
+                    "leads": leads,
+                    "status": existing_by_id.get(aid, {}).get("status", "PENDING"),
+                    "updated_at_utc": now_utc.isoformat(),
+                }
+                existing_by_id[aid] = item
+                if item["status"] == "PENDING" and not use_demo:
+                    actionable_items.append(item)
+
+    save_json(PENDING_PATH, list(existing_by_id.values()))
+
+    total_cpl_str = f"${(total_spend / total_leads):.2f}" if total_leads > 0 else "-"
+    report_lines.insert(
+        2,
+        f"各户本地自然日合计(参考): 花费 ${total_spend:.2f} | Lead {total_leads} | CPL {total_cpl_str}",
     )
-    return 0
+
+    chunks = split_chunks(report_lines)
+    total_chunks = len(chunks)
+    for i, chunk in enumerate(chunks, start=1):
+        prefix = f"({i}/{total_chunks})\n" if total_chunks > 1 else ""
+        send_telegram_message(tg_token, tg_chat_id, prefix + chunk)
+
+    # 仅对 LIVE 下的 PENDING 工单发审批按钮卡片（单条 callback_data <= 64 字节）
+    if not use_demo and not disable_buttons:
+        for item in actionable_items[:10]:
+            label = "扩量 +20%" if item["action"] == "SCALE_20" else "暂停换素材"
+            msg = (
+                f"审批请求 [{item['id']}]\n"
+                f"账户: {item['act_id']} ({item['slot']} | {item['tz_name']} {item['local_date']})\n"
+                f"广告组: {item['adset_name']} ({item['adset_id']})\n"
+                f"花费 ${item['spend']:.2f} | Lead {item['leads']} | 建议: {label}"
+            )
+            markup = {
+                "inline_keyboard": [
+                    [
+                        {"text": f"✅ 批准 {label}", "callback_data": f"ap:{item['id']}"},
+                        {"text": "❌ 驳回", "callback_data": f"rj:{item['id']}"},
+                    ]
+                ]
+            }
+            send_telegram_message(tg_token, tg_chat_id, msg, reply_markup=markup)
+
+    print(
+        f"[INFO] cron done mode={'DEMO' if use_demo else 'LIVE'} accounts={len(account_reports)} "
+        f"spend={total_spend:.2f} leads={total_leads} pending_live={len(actionable_items)}"
+    )
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
