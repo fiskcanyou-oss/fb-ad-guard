@@ -231,4 +231,67 @@ def main() -> None:
 
         current_status = str(matched_item.get("status") or "PENDING")
 
-        if decision == "reject
+        if decision == "reject":
+            if current_status != "REJECTED":
+                matched_item["status"] = "REJECTED"
+                matched_item["decided_at_utc"] = now_iso
+                applied += 1
+            answer_callback(tg_token, cb_id, f"已驳回 {target_id}")
+            finalize_telegram_card(tg_token, cq, f"❌ 已驳回 ({now_iso[:19]} UTC)")
+            continue
+
+        # decision == "approve"
+        if not allow_write:
+            if current_status == "PENDING":
+                matched_item["status"] = "APPROVED_DRY_RUN"
+                matched_item["decided_at_utc"] = now_iso
+                applied += 1
+            answer_callback(tg_token, cb_id, f"已记录演练批准 {target_id}")
+            finalize_telegram_card(tg_token, cq, f"🧪 已批准（演练，未改预算 | {now_iso[:19]} UTC）")
+            continue
+
+        if current_status == "APPLIED":
+            answer_callback(tg_token, cb_id, f"已执行过: {target_id}")
+            finalize_telegram_card(
+                tg_token,
+                cq,
+                f"✅ 已扩量+20%（幂等跳过 | {matched_item.get('apply_detail', '')}）",
+            )
+            continue
+
+        action = str(matched_item.get("action") or "")
+        act_id = str(matched_item.get("act_id") or "")
+        slot = str(matched_item.get("slot") or "")
+        adset_id = str(matched_item.get("adset_id") or "")
+        token = resolve_token(act_id, slot, token_map)
+
+        if action == "SCALE_20" and adset_id and token:
+            ok, detail = scale_adset_budget_20(adset_id, token, api_ver)
+            matched_item["status"] = "APPLIED" if ok else "APPLY_FAILED"
+            matched_item["apply_detail"] = detail
+            matched_item["decided_at_utc"] = now_iso
+            if ok:
+                applied += 1
+            print(f"[{'INFO' if ok else 'ERROR'}] {target_id} {detail}")
+            answer_callback(tg_token, cb_id, f"{'已扩量+20%' if ok else '执行失败'}: {detail[:100]}")
+            status_line = (
+                f"✅ 已扩量 +20%（{detail} | {now_iso[:19]} UTC）"
+                if ok
+                else f"⚠️ 扩量失败（{detail[:160]} | {now_iso[:19]} UTC）"
+            )
+            finalize_telegram_card(tg_token, cq, status_line)
+        else:
+            matched_item["status"] = "APPROVED_UNSUPPORTED"
+            matched_item["decided_at_utc"] = now_iso
+            answer_callback(tg_token, cb_id, f"暂不支持自动执行动作: {action or 'UNKNOWN'}")
+            finalize_telegram_card(tg_token, cq, f"ℹ️ 暂不支持自动执行: {action or 'UNKNOWN'}")
+
+    save_json(PENDING_PATH, pending)
+    if updates:
+        save_json(OFFSET_PATH, {"offset": max_next_offset})
+
+    print(f"[INFO] finish apply_approval updates={len(updates)} applied={applied} allow_write={allow_write}")
+
+
+if __name__ == "__main__":
+    main()
