@@ -822,5 +822,22 @@
     "last_seen_wib": "20261229_1236_WIB",
     "created_at_wib": "20261229_1236_WIB",
     "status": "PENDING"
+  },
+  "apr_9fa9fd9179": {
+    "approval_id": "apr_9fa9fd9179",
+    "account_id": "act_678138499457562",
+    "token_slot": "bm2",
+    "campaign_id": "120256826069110119",
+    "adset_id": "120256826104230119",
+    "name": "1",
+    "spend": 24.27,
+    "leads": 12,
+    "cpl": 2.0225,
+    "action": "建议扩量 +20%",
+    "action_code": "SCALE_20",
+    "whitelist": false,
+    "last_seen_wib": "20261229_1239_WIB",
+    "created_at_wib": "20261229_1239_WIB",
+    "status": "PENDING"
   }
 }
