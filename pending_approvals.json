@@ -9,10 +9,10 @@
     "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm1",
-    "spend": 22.45,
+    "spend": 22.52,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Ho_Chi_Minh",
-    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
+    "updated_at_utc": "2026-12-29T10:38:11.592381+00:00"
   },
   {
     "act_id": "act_753305638747843",
@@ -24,10 +24,10 @@
     "leads": 18,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 22.58,
+    "spend": 22.67,
     "status": "APPLY_FAILED",
     "tz_name": "Asia/Dhaka",
-    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
+    "updated_at_utc": "2026-12-29T10:38:11.592381+00:00"
   },
   {
     "act_id": "act_678138499457562",
@@ -39,10 +39,10 @@
     "leads": 14,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 39.73,
+    "spend": 40.49,
     "status": "APPLY_FAILED",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
+    "updated_at_utc": "2026-12-29T10:38:11.592381+00:00"
   },
   {
     "act_id": "act_2744819432472719",
@@ -54,10 +54,10 @@
     "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 26.16,
+    "spend": 26.59,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Almaty",
-    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
+    "updated_at_utc": "2026-12-29T10:38:11.592381+00:00"
   },
   {
     "act_id": "act_430557561954257",
@@ -69,10 +69,10 @@
     "leads": 8,
     "local_date": "2026-12-29",
     "slot": "bm1",
-    "spend": 24.56,
+    "spend": 24.6,
     "status": "APPROVED_DRY_RUN",
     "tz_name": "Asia/Ho_Chi_Minh",
-    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00"
+    "updated_at_utc": "2026-12-29T10:38:11.592381+00:00"
   },
   {
     "act_id": "act_623162278275931",
@@ -84,11 +84,9 @@
     "leads": 6,
     "local_date": "2026-12-29",
     "slot": "bm2",
-    "spend": 7.51,
+    "spend": 7.56,
     "status": "APPLY_FAILED",
     "tz_name": "America/Chihuahua",
-    "updated_at_utc": "2026-12-29T09:39:08.005966+00:00",
-    "apply_detail": "missing daily_budget (may be CBO/lifetime budget)",
-    "decided_at_utc": "2026-12-29T09:51:18.234718+00:00"
+    "updated_at_utc": "2026-12-29T10:38:11.592381+00:00"
   }
 ]
